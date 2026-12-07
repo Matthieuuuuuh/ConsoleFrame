@@ -2,32 +2,75 @@ import XCTest
 @testable import ConsoleFrame
 
 final class LayoutTests: XCTestCase {
-    func testDefaultShellAtScale3() {
-        let clearance = Clearance(titleBar: 28, overlap: 8)
-        let geometry = DefaultShellArtwork(color: .violet).geometry(scale: 3, clearance: clearance)
-        XCTAssertEqual(geometry.holeRect.size, CGSize(width: 720, height: 480))
-        // Corps d'environ 1 000 pt de large (sans l'ombre).
-        let bodyWidth = geometry.canvasSize.width - 2 * DefaultShellArtwork.shadowMargin
-        XCTAssertEqual(bodyWidth, 1000, accuracy: 1)
+    func testDefaultShellKeepsHoleSize() {
+        let clearance = Clearance(titleBar: 28, overlap: 3)
+        let hole = CGSize(width: 1080, height: 720)
+        let geometry = DefaultShellArtwork(color: .violet).geometry(holeSize: hole, clearance: clearance)
+        // L'écran de la console a exactement la taille du contenu du jeu : rien n'est rogné.
+        XCTAssertEqual(geometry.holeRect.size, hole)
+        XCTAssertGreaterThan(geometry.canvasSize.width, hole.width)
     }
 
     func testOpaqueAreaCoversGameWindow() {
-        for scale in [2, 3, 4] {
-            for clearance in [Clearance(titleBar: 28, overlap: 8), Clearance(titleBar: 40, overlap: 20)] {
-                let geometry = DefaultShellArtwork(color: .gris).geometry(scale: scale, clearance: clearance)
+        let holes = [CGSize(width: 800, height: 600), CGSize(width: 1280, height: 720), CGSize(width: 1500, height: 1000)]
+        for hole in holes {
+            for clearance in [Clearance(titleBar: 28, overlap: 3), Clearance(titleBar: 40, overlap: 20)] {
+                let geometry = DefaultShellArtwork(color: .gris).geometry(holeSize: hole, clearance: clearance)
                 let game = clearance.gameWindowFrame(forHole: geometry.holeRect)
                 let canvas = CGRect(origin: .zero, size: geometry.canvasSize)
                 XCTAssertTrue(canvas.insetBy(dx: DefaultShellArtwork.shadowMargin, dy: DefaultShellArtwork.shadowMargin).contains(game),
-                              "×\(scale) : la fenêtre du jeu dépasse de la coque")
+                              "\(hole) : la fenêtre du jeu dépasse de la coque")
             }
         }
     }
 
+    func testSkinNeverCropsGame() throws {
+        let rep = DeltaSkinRepresentation(path: "test", asset: .pdf("test.pdf"),
+                                          mappingSize: CGSize(width: 1024, height: 768),
+                                          screenFrame: CGRect(x: 192, y: 100, width: 640, height: 427),
+                                          screenFrameIsDefault: false)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cf-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Self.makePDF(at: folder.appendingPathComponent("test.pdf"), size: CGSize(width: 1024, height: 768))
+        let skin = try SkinArtwork(skinID: "t", name: "Test", folder: folder, representation: rep)
+        let clearance = Clearance(titleBar: 28, overlap: 3)
+        for hole in [CGSize(width: 1080, height: 720), CGSize(width: 1280, height: 600), CGSize(width: 900, height: 900)] {
+            let layout = skin.layout(holeSize: hole, clearance: clearance)
+            XCTAssertEqual(layout.hole.size, hole)
+            XCTAssertTrue(layout.screenRect.insetBy(dx: -0.5, dy: -0.5).contains(layout.hole), "\(hole) : écran du skin trop petit")
+            let canvas = CGRect(origin: .zero, size: layout.canvasSize)
+            XCTAssertTrue(canvas.contains(clearance.gameWindowFrame(forHole: layout.hole)))
+        }
+    }
+
+    private static func makePDF(at url: URL, size: CGSize) throws {
+        var box = CGRect(origin: .zero, size: size)
+        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { throw SkinError.missingAsset("pdf") }
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+        context.fill(box)
+        context.endPDFPage()
+        context.closePDF()
+    }
+
+    func testGameSizes() {
+        XCTAssertNil(GameSize.follow.width)
+        XCTAssertEqual(GameSize.w1080.width, 1080)
+        XCTAssertEqual(GameSize(rawValue: "1200"), .w1200)
+    }
+
+    func testSystemNames() {
+        XCTAssertEqual(SkinLibrary.systemName(for: "com.rileytestut.delta.game.gba"), "GBA")
+        XCTAssertEqual(SkinLibrary.systemName(for: "com.rileytestut.delta.game.ds"), "DS")
+        XCTAssertEqual(SkinLibrary.systemName(for: ""), "?")
+    }
+
     func testGameWindowFrame() {
-        let clearance = Clearance(titleBar: 28, overlap: 8)
+        let clearance = Clearance(titleBar: 28, overlap: 3)
         let hole = CGRect(x: 100, y: 100, width: 720, height: 480)
         let frame = clearance.gameWindowFrame(forHole: hole)
-        XCTAssertEqual(frame, CGRect(x: 92, y: 92, width: 736, height: 524))
+        XCTAssertEqual(frame, CGRect(x: 97, y: 97, width: 726, height: 514))
     }
 
     func testCoordinateFlip() {

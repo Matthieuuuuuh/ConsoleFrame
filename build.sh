@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="ConsoleFrame"
 BUNDLE_ID="local.consoleframe.ConsoleFrame"
-VERSION="0.1.0"
+VERSION="0.2.0"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
@@ -54,6 +54,42 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Skin Delta</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Default</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.rileytestut.delta.skin</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.rileytestut.delta.skin</string>
+            <key>UTTypeDescription</key>
+            <string>Skin Delta</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+                <string>public.archive</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>deltaskin</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>NSHumanReadableCopyright</key>
     <string>ConsoleFrame — usage personnel</string>
 </dict>
@@ -65,6 +101,10 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 echo "==> Signature (${SIGN_IDENTITY})"
 codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" --timestamp=none "$APP"
 codesign --verify --verbose=2 "$APP"
+
+# Fait connaître l'app (et le type .deltaskin) au Finder.
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+[ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
 
 echo "==> Terminé : $(pwd)/${APP}"
 echo "    Version ${VERSION} (build ${BUILD_NUMBER}, commit ${GIT_COMMIT})"

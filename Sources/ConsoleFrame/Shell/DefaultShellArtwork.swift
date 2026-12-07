@@ -8,6 +8,7 @@ struct DefaultShellArtwork: ShellArtwork {
     let color: ShellColor
 
     var displayName: String { "Coque intégrée — \(color.displayName)" }
+    var preferredAspect: CGFloat { ReferenceScreen.aspect }
 
     /// Marge autour du corps pour l'ombre portée.
     static let shadowMargin: CGFloat = 28
@@ -23,9 +24,9 @@ struct DefaultShellArtwork: ShellArtwork {
         var rightCenter: CGPoint
     }
 
-    func layout(scale: Int, clearance: Clearance) -> Layout {
-        let holeSize = ReferenceScreen.holeSize(scale: scale)
-        let u = holeSize.height / 480          // 1 à ×3
+    func layout(holeSize: CGSize, clearance: Clearance) -> Layout {
+        // Unité de dessin : suit la taille de l'écran, bornée pour que la coque reste raisonnable.
+        let u = min(max(holeSize.height / 480, 0.75), 1.15)
         let bezelLeft = max(20 * u, clearance.left)
         let bezelRight = max(20 * u, clearance.right)
         let bezelBottom = max(20 * u, clearance.bottom)
@@ -53,17 +54,16 @@ struct DefaultShellArtwork: ShellArtwork {
                       rightCenter: CGPoint(x: (bezel.maxX + body.maxX) / 2, y: body.midY + 10 * u))
     }
 
-    func geometry(scale: Int, clearance: Clearance) -> ShellGeometry {
-        let l = layout(scale: scale, clearance: clearance)
+    func geometry(holeSize: CGSize, clearance: Clearance) -> ShellGeometry {
+        let l = layout(holeSize: holeSize, clearance: clearance)
         let m = Self.shadowMargin
         return ShellGeometry(canvasSize: CGSize(width: l.body.width + 2 * m, height: l.body.height + 2 * m),
                              holeRect: l.hole,
-                             holeCornerRadius: 3 * l.unit)
+                             holeCornerRadius: ShellGeometry.defaultHoleCornerRadius)
     }
 
     func draw(in context: CGContext, geometry: ShellGeometry, clearance: Clearance) {
-        let scale = Int((geometry.holeRect.height / ReferenceScreen.size.height).rounded())
-        let l = layout(scale: max(1, scale), clearance: clearance)
+        let l = layout(holeSize: geometry.holeRect.size, clearance: clearance)
         let p = Palette(color)
         let u = l.unit
 
@@ -115,7 +115,7 @@ struct DefaultShellArtwork: ShellArtwork {
 
     private func drawBezel(_ context: CGContext, _ l: Layout, _ p: Palette) {
         let u = l.unit
-        let radius = 14 * u
+        let radius = max(14 * u, ShellGeometry.defaultHoleCornerRadius + 6)
         let path = Drawing.roundedRect(l.bezel, radius: radius)
         // Le cadre de l'écran est toujours opaque : il cache la barre de titre et les bords du jeu.
         context.saveGState()
@@ -134,7 +134,7 @@ struct DefaultShellArtwork: ShellArtwork {
         context.setLineWidth(1)
         context.strokePath()
         // Fin liseré autour de la vitre.
-        context.addPath(Drawing.roundedRect(l.hole.insetBy(dx: -2, dy: -2), radius: 5 * u))
+        context.addPath(Drawing.roundedRect(l.hole.insetBy(dx: -2, dy: -2), radius: ShellGeometry.defaultHoleCornerRadius + 2))
         context.setStrokeColor(Drawing.color(1, 1, 1, 0.07))
         context.setLineWidth(1)
         context.strokePath()

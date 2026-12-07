@@ -1,6 +1,5 @@
 import AppKit
 import ServiceManagement
-import UniformTypeIdentifiers
 
 /// Icône et menu de la barre des menus.
 @MainActor
@@ -34,6 +33,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if !AccessibilityPermission.isTrusted {
             menu.addItem(item("Ouvrir les réglages d'accessibilité…", #selector(openAccessibility)))
         }
+        if settings.windowMode == .floating && !GameMirror.hasPermission {
+            menu.addItem(item("⚠︎ Autoriser l'enregistrement de l'écran…", #selector(openScreenRecording)))
+        }
         menu.addItem(.separator())
 
         let toggle = item("Afficher la console", #selector(toggleShell))
@@ -42,63 +44,81 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         toggle.keyEquivalentModifierMask = [.control, .option, .command]
         menu.addItem(toggle)
 
-        // Taille
-        let sizeMenu = NSMenu()
-        for scale in [2, 3, 4] {
-            let reference = ReferenceScreen.holeSize(scale: scale)
-            let entry = item("×\(scale)  (écran \(Int(reference.width))×\(Int(reference.height)))", #selector(chooseScale(_:)))
-            entry.tag = scale
-            entry.state = settings.scale == scale ? .on : .off
-            sizeMenu.addItem(entry)
+        // Mode de fenêtre
+        let modeMenu = NSMenu()
+        for mode in WindowMode.allCases {
+            let entry = item(mode.displayName, #selector(chooseMode(_:)))
+            entry.representedObject = mode.rawValue
+            entry.state = settings.windowMode == mode ? .on : .off
+            modeMenu.addItem(entry)
         }
-        menu.addItem(submenu("Taille", sizeMenu))
+        modeMenu.addItem(.separator())
+        modeMenu.addItem(disabled("Flottante : reste devant tes apps, le jeu continue de s'y afficher."))
+        modeMenu.addItem(disabled("Posée : se range derrière les apps comme une fenêtre normale."))
+        menu.addItem(submenu("Mode", modeMenu))
 
-        // Coque
+        // Taille de l'écran du jeu
+        let sizeMenu = NSMenu()
+        for size in GameSize.allCases {
+            let entry = item(size.displayName, #selector(chooseSize(_:)))
+            entry.representedObject = size.rawValue
+            entry.state = settings.gameSize == size ? .on : .off
+            sizeMenu.addItem(entry)
+            if size == .follow { sizeMenu.addItem(.separator()) }
+        }
+        if let frame = controller.gameFrame {
+            sizeMenu.addItem(.separator())
+            sizeMenu.addItem(disabled("Fenêtre PokeMMO actuelle : \(Int(frame.width))×\(Int(frame.height)) pt"))
+        }
+        menu.addItem(submenu("Taille de l'écran", sizeMenu))
+
+        // Coque : skins de la communauté d'abord, coques intégrées en secours
         let shellMenu = NSMenu()
         let choice = settings.shellChoice
+        let skins = SkinLibrary.installedSkins()
+        shellMenu.addItem(disabled("Skins importés"))
+        if skins.isEmpty {
+            shellMenu.addItem(disabled("Aucun pour l'instant : voir « Trouver des skins »"))
+        }
+        for skin in skins {
+            let entry = item("\(skin.name)  —  \(skin.system)", #selector(chooseSkin(_:)))
+            entry.representedObject = skin.id
+            entry.state = choice == .skin(id: skin.id) ? .on : .off
+            entry.toolTip = "Représentation utilisée : \(skin.representation.path)"
+            shellMenu.addItem(entry)
+        }
+        shellMenu.addItem(item("Importer des skins…", #selector(importSkin)))
+        if case .skin(let id) = choice, skins.contains(where: { $0.id == id }) {
+            shellMenu.addItem(item("Supprimer le skin actif", #selector(deleteActiveSkin)))
+        }
+        shellMenu.addItem(item("Afficher le dossier des skins", #selector(revealSkins)))
+        shellMenu.addItem(.separator())
+        shellMenu.addItem(disabled("Coques intégrées"))
         for color in ShellColor.allCases {
             let entry = item(color.displayName, #selector(chooseColor(_:)))
             entry.representedObject = color.rawValue
             entry.state = choice == .builtin(color) ? .on : .off
             shellMenu.addItem(entry)
         }
-        let skins = SkinLibrary.installedSkins()
-        if !skins.isEmpty {
-            shellMenu.addItem(.separator())
-            shellMenu.addItem(disabled("Skins importés"))
-            for skin in skins {
-                let entry = item(skin.name, #selector(chooseSkin(_:)))
-                entry.representedObject = skin.id
-                entry.state = choice == .skin(id: skin.id) ? .on : .off
-                entry.toolTip = skin.representation.path
-                shellMenu.addItem(entry)
-            }
-            if case .skin(let id) = choice, skins.contains(where: { $0.id == id }) {
-                shellMenu.addItem(.separator())
-                shellMenu.addItem(item("Supprimer le skin actif", #selector(deleteActiveSkin)))
-            }
-        }
-        shellMenu.addItem(.separator())
-        shellMenu.addItem(item("Afficher le dossier des skins", #selector(revealSkins)))
         menu.addItem(submenu("Coque", shellMenu))
 
-        menu.addItem(item("Importer un skin…", #selector(importSkin)))
+        let findMenu = NSMenu()
+        for (index, source) in SkinImportFlow.sources.enumerated() {
+            let entry = item(source.title, #selector(openSkinSource(_:)))
+            entry.tag = index
+            findMenu.addItem(entry)
+        }
+        findMenu.addItem(.separator())
+        findMenu.addItem(disabled("Télécharge un fichier .deltaskin, puis double-clique dessus"))
+        findMenu.addItem(disabled("ou glisse-le sur la console."))
+        menu.addItem(submenu("Trouver des skins", findMenu))
+
         menu.addItem(item("Replacer la console", #selector(recenter)))
         menu.addItem(.separator())
 
         let prefs = item("Préférences…", #selector(showPreferences))
         prefs.keyEquivalent = ","
         menu.addItem(prefs)
-
-        let fallbackMenu = NSMenu()
-        let clicks = item("Passage des clics par suivi de la souris", #selector(toggleClickFallback))
-        clicks.state = settings.clickThroughFallback ? .on : .off
-        fallbackMenu.addItem(clicks)
-        let onTop = item("Garder la console toujours au premier plan", #selector(toggleOnTopFallback))
-        onTop.state = settings.alwaysOnTopFallback ? .on : .off
-        fallbackMenu.addItem(onTop)
-        menu.addItem(submenu("Solutions de repli", fallbackMenu))
-
         menu.addItem(item("Diagnostic (copier dans le presse-papiers)", #selector(copyDiagnostics)))
 
         let login = item("Ouvrir au démarrage", #selector(toggleLaunchAtLogin))
@@ -150,8 +170,25 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         AccessibilityPermission.openSystemSettings()
     }
 
-    @objc private func chooseScale(_ sender: NSMenuItem) {
-        settings.scale = sender.tag
+    @objc private func openScreenRecording() {
+        GameMirror.requestPermission()
+        GameMirror.openSystemSettings()
+    }
+
+    @objc private func chooseMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = WindowMode(rawValue: raw) else { return }
+        settings.windowMode = mode
+    }
+
+    @objc private func chooseSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let size = GameSize(rawValue: raw) else { return }
+        settings.gameSize = size
+    }
+
+    @objc private func openSkinSource(_ sender: NSMenuItem) {
+        guard SkinImportFlow.sources.indices.contains(sender.tag),
+              let url = URL(string: SkinImportFlow.sources[sender.tag].url) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func chooseColor(_ sender: NSMenuItem) {
@@ -177,28 +214,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func importSkin() {
-        let panel = NSOpenPanel()
-        panel.title = "Importer un skin Delta"
-        panel.prompt = "Importer"
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        var types: [UTType] = [.zip]
-        if let deltaskin = UTType(filenameExtension: "deltaskin") { types.insert(deltaskin, at: 0) }
-        panel.allowedContentTypes = types
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let skin = try SkinImporter.importSkin(from: url)
-            settings.shellChoice = .skin(id: skin.id)
-            controller.reloadArtwork(keepHoleCenter: true)
-        } catch {
-            Log.error("Import du skin impossible : \(error.localizedDescription)")
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = "Impossible d'importer ce skin"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
-        }
+        SkinImportFlow.chooseAndImport(controller: controller)
     }
 
     @objc private func recenter() {
@@ -207,14 +223,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func showPreferences() {
         preferences.show()
-    }
-
-    @objc private func toggleClickFallback() {
-        settings.clickThroughFallback.toggle()
-    }
-
-    @objc private func toggleOnTopFallback() {
-        settings.alwaysOnTopFallback.toggle()
     }
 
     @objc private func copyDiagnostics() {

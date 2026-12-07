@@ -44,45 +44,58 @@ final class SkinArtwork: ShellArtwork {
         }
     }
 
+    var preferredAspect: CGFloat {
+        let frame = representation.screenFrame
+        return frame.height > 0 ? frame.width / frame.height : ReferenceScreen.aspect
+    }
+
     struct Layout {
         var unit: CGFloat
         var imageRect: CGRect
+        var screenRect: CGRect
         var coverRect: CGRect
         var hole: CGRect
         var canvasSize: CGSize
     }
 
-    func layout(scale: Int, clearance: Clearance) -> Layout {
+    /// Le skin est agrandi pour que son écran contienne entièrement l'écran du jeu :
+    /// le jeu n'est jamais rogné ; s'il reste de la place dans l'écran du skin, elle est noire.
+    func layout(holeSize: CGSize, clearance: Clearance) -> Layout {
         let rep = representation
-        let holeHeight = ReferenceScreen.size.height * CGFloat(scale)
-        let k = holeHeight / rep.screenFrame.height
+        let frame = rep.screenFrame
+        let k = max(holeSize.width / frame.width, holeSize.height / frame.height)
         let imageSize = CGSize(width: rep.mappingSize.width * k, height: rep.mappingSize.height * k)
         // Le skin utilise une origine en haut à gauche : on retourne l'axe y.
-        let hole = CGRect(x: rep.screenFrame.minX * k,
-                          y: (rep.mappingSize.height - rep.screenFrame.maxY) * k,
-                          width: rep.screenFrame.width * k,
-                          height: holeHeight)
+        let screen = CGRect(x: frame.minX * k,
+                            y: (rep.mappingSize.height - frame.maxY) * k,
+                            width: frame.width * k,
+                            height: frame.height * k)
+        let hole = CGRect(x: screen.midX - holeSize.width / 2,
+                          y: screen.midY - holeSize.height / 2,
+                          width: holeSize.width,
+                          height: holeSize.height)
         let imageRect = CGRect(origin: .zero, size: imageSize)
         let cover = clearance.coverRect(forHole: hole)
-        let content = imageRect.union(cover)
+        let content = imageRect.union(cover).union(screen)
         let m = Self.shadowMargin
         let dx = m - content.minX
         let dy = m - content.minY
-        return Layout(unit: holeHeight / 480,
+        return Layout(unit: min(max(holeSize.height / 480, 0.75), 1.15),
                       imageRect: imageRect.offsetBy(dx: dx, dy: dy),
+                      screenRect: screen.offsetBy(dx: dx, dy: dy),
                       coverRect: cover.offsetBy(dx: dx, dy: dy),
                       hole: hole.offsetBy(dx: dx, dy: dy),
                       canvasSize: CGSize(width: content.width + 2 * m, height: content.height + 2 * m))
     }
 
-    func geometry(scale: Int, clearance: Clearance) -> ShellGeometry {
-        let l = layout(scale: scale, clearance: clearance)
-        return ShellGeometry(canvasSize: l.canvasSize, holeRect: l.hole, holeCornerRadius: 2 * l.unit)
+    func geometry(holeSize: CGSize, clearance: Clearance) -> ShellGeometry {
+        let l = layout(holeSize: holeSize, clearance: clearance)
+        return ShellGeometry(canvasSize: l.canvasSize, holeRect: l.hole,
+                             holeCornerRadius: ShellGeometry.defaultHoleCornerRadius)
     }
 
     func draw(in context: CGContext, geometry: ShellGeometry, clearance: Clearance) {
-        let scale = max(1, Int((geometry.holeRect.height / ReferenceScreen.size.height).rounded()))
-        let l = layout(scale: scale, clearance: clearance)
+        let l = layout(holeSize: geometry.holeRect.size, clearance: clearance)
         let corner = min(l.imageRect.width, l.imageRect.height) * 0.06
         let imagePath = Drawing.roundedRect(l.imageRect, radius: corner)
         let coverPath = Drawing.roundedRect(l.coverRect, radius: 10 * l.unit)
@@ -118,5 +131,10 @@ final class SkinArtwork: ShellArtwork {
             context.draw(image, in: l.imageRect)
         }
         context.restoreGState()
+
+        // Zone d'écran du skin : noire autour du jeu (le trou est découpé ensuite).
+        context.setFillColor(Drawing.color(0, 0, 0, 1))
+        context.addPath(Drawing.roundedRect(l.screenRect.union(l.hole), radius: ShellGeometry.defaultHoleCornerRadius))
+        context.fillPath()
     }
 }

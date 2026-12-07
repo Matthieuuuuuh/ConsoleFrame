@@ -1,25 +1,42 @@
 import AppKit
 import SwiftUI
 
-/// Préférences : réglage fin du placement et solutions de repli.
+/// Préférences : mode, réglage fin du placement et solutions de repli.
 struct PreferencesView: View {
+    /// Hauteur de barre de titre mesurée sur ce Mac (passée par la fenêtre, calculée sur le fil principal).
+    let measuredTitleBar: CGFloat
+
+    @AppStorage(SettingsKey.windowMode) private var windowMode = WindowMode.desktop.rawValue
+    @AppStorage(SettingsKey.titleBarAuto) private var titleBarAuto = true
     @AppStorage(SettingsKey.titleBarHeight) private var titleBarHeight = SettingsDefault.titleBarHeight
     @AppStorage(SettingsKey.overlap) private var overlap = SettingsDefault.overlap
     @AppStorage(SettingsKey.clickThroughFallback) private var clickThroughFallback = false
-    @AppStorage(SettingsKey.alwaysOnTopFallback) private var alwaysOnTopFallback = false
     @AppStorage(SettingsKey.targetAppName) private var targetAppName = SettingsDefault.targetAppName
 
     var body: some View {
         Form {
-            Section("Placement de la fenêtre du jeu") {
+            Section("Mode") {
+                Picker("Console", selection: $windowMode) {
+                    ForEach(WindowMode.allCases, id: \.rawValue) { mode in
+                        Text(mode.displayName).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                Text("Flottante : la console reste devant tes autres apps ; quand tu travailles ailleurs, l'écran continue d'afficher le jeu grâce à une copie vidéo (autorisation « Enregistrement de l'écran »). Clique sur la console pour reprendre la main.\nPosée : la console se comporte comme une fenêtre normale et passe derrière les autres apps.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Placement de l'écran") {
+                Toggle("Barre de titre : hauteur mesurée automatiquement (\(Int(measuredTitleBar)) pt)", isOn: $titleBarAuto)
                 HStack {
-                    Text("Hauteur de la barre de titre")
+                    Text("Hauteur manuelle")
                     Spacer()
                     Stepper(value: $titleBarHeight, in: 0...80, step: 1) {
                         Text("\(Int(titleBarHeight)) pt").monospacedDigit().frame(minWidth: 48, alignment: .trailing)
                     }
                 }
-                Text("Si une bande de barre de titre apparaît en haut de l'écran de la console, augmente cette valeur. Si le haut du jeu est trop coupé, diminue-la.")
+                .disabled(titleBarAuto)
+                Text("Si une bande de barre de titre reste visible en haut de l'écran, augmente la valeur. Si le haut du jeu est caché, diminue-la.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text("Recouvrement des bords")
@@ -28,16 +45,13 @@ struct PreferencesView: View {
                         Text("\(Int(overlap)) pt").monospacedDigit().frame(minWidth: 48, alignment: .trailing)
                     }
                 }
-                Text("Marge du jeu cachée sous la coque, pour ne voir ni coins arrondis ni bordures de fenêtre.")
+                Text("Marge du jeu cachée sous la coque (coins arrondis de la fenêtre). Garde-la petite pour ne rien couper de l'interface de PokeMMO.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Solutions de repli") {
                 Toggle("Passage des clics par suivi de la souris", isOn: $clickThroughFallback)
                 Text("À activer si un clic dans l'écran de la console n'arrive pas au jeu. S'active tout seul si ConsoleFrame détecte le problème.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Garder la console toujours au premier plan", isOn: $alwaysOnTopFallback)
-                Text("À activer si la coque passe parfois derrière la fenêtre du jeu. La console reste alors devant toutes les fenêtres.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -51,16 +65,16 @@ struct PreferencesView: View {
                 Spacer()
                 Button("Valeurs par défaut") {
                     AppSettings.shared.resetAdjustments()
+                    titleBarAuto = true
                     titleBarHeight = SettingsDefault.titleBarHeight
                     overlap = SettingsDefault.overlap
                     clickThroughFallback = false
-                    alwaysOnTopFallback = false
                     targetAppName = SettingsDefault.targetAppName
                 }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -72,7 +86,7 @@ final class PreferencesWindowController {
 
     func show() {
         if window == nil {
-            let hosting = NSHostingController(rootView: PreferencesView())
+            let hosting = NSHostingController(rootView: PreferencesView(measuredTitleBar: TitleBar.standardHeight))
             let window = NSWindow(contentViewController: hosting)
             window.title = "Préférences de ConsoleFrame"
             window.styleMask = [.titled, .closable]

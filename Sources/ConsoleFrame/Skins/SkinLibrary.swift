@@ -6,6 +6,8 @@ struct InstalledSkin {
     let name: String
     let folder: URL
     let representation: DeltaSkinRepresentation
+    /// Console d'origine du skin (GBA, SNES, DS…), d'après gameTypeIdentifier.
+    let system: String
 
     func makeArtwork() throws -> SkinArtwork {
         try SkinArtwork(skinID: id, name: name, folder: folder, representation: representation)
@@ -52,7 +54,18 @@ enum SkinLibrary {
         guard let data = try? Data(contentsOf: infoURL) else { throw SkinError.missingInfoJSON }
         let info = try DeltaSkinInfo.parse(data)
         let representation = try info.landscapeRepresentation()
-        return InstalledSkin(id: folder.lastPathComponent, name: info.name, folder: folder, representation: representation)
+        return InstalledSkin(id: folder.lastPathComponent, name: info.name, folder: folder,
+                             representation: representation, system: systemName(for: info.gameTypeIdentifier))
+    }
+
+    /// Nom court de la console d'un skin : « com.rileytestut.delta.game.gba » → « GBA ».
+    static func systemName(for gameType: String) -> String {
+        let last = gameType.split(separator: ".").last.map(String.init) ?? ""
+        let names = ["gba": "GBA", "gbc": "GBC", "gb": "GB", "nes": "NES", "snes": "SNES", "n64": "N64",
+                     "ds": "DS", "nds": "DS", "genesis": "Genesis", "ms": "Master System", "gg": "Game Gear",
+                     "psx": "PS1", "ps1": "PS1"]
+        if let name = names[last.lowercased()] { return name }
+        return last.isEmpty ? "?" : last.uppercased()
     }
 
     static func remove(id: String) {

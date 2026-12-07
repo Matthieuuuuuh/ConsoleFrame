@@ -8,6 +8,8 @@ protocol ShellViewDelegate: AnyObject {
     func shellMouseUp(didDrag: Bool)
     /// Un clic est arrivé dans le trou : le passage des clics par transparence ne fonctionne pas.
     func shellReceivedClickInHole()
+    /// Des fichiers (skins) ont été déposés sur la console.
+    func shellReceivedFiles(_ urls: [URL])
 }
 
 /// Fenêtre de la coque : sans bordure, transparente, non activante (ne vole jamais le focus clavier).
@@ -57,8 +59,56 @@ final class ShellView: NSView {
     var geometry: ShellGeometry? { didSet { needsDisplay = true } }
     var clearance = Clearance(titleBar: 28, overlap: 8) { didSet { needsDisplay = true } }
 
+    /// Vrai quand la copie vidéo du jeu est affichée dans l'écran (mode flottant, jeu en arrière-plan).
+    /// Un clic dans l'écran sert alors à reprendre la main sur le vrai jeu.
+    var mirrorIsVisible = false
+
     private var dragStartMouse: NSPoint?
     private var didDrag = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        wantsLayer = true
+        registerForDraggedTypes([.fileURL])
+    }
+
+    // MARK: - Glisser-déposer de skins
+
+    private func skinURLs(from info: NSDraggingInfo) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        return urls.filter { ["deltaskin", "zip"].contains($0.pathExtension.lowercased()) }
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        skinURLs(from: sender).isEmpty ? [] : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        skinURLs(from: sender).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = skinURLs(from: sender)
+        guard !urls.isEmpty else { return false }
+        // Import après la fin du glisser (l'import peut afficher une alerte).
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.delegate?.shellReceivedFiles(urls) }
+        }
+        return true
+    }
+
+    /// Ajoute le calque de la copie vidéo au-dessus du dessin de la coque.
+    func installMirrorLayer(_ mirrorLayer: CALayer) {
+        layer?.addSublayer(mirrorLayer)
+    }
 
     override var isFlipped: Bool { false }
     override var isOpaque: Bool { false }
@@ -76,10 +126,10 @@ final class ShellView: NSView {
         Drawing.clearHole(context, geometry: geometry)
     }
 
-    /// Le trou ne capture rien côté AppKit.
+    /// Le trou ne capture rien côté AppKit (sauf quand la copie vidéo y est affichée).
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        if let geometry, geometry.holeRect.insetBy(dx: 2, dy: 2).contains(local) { return nil }
+        if !mirrorIsVisible, let geometry, geometry.holeRect.insetBy(dx: 2, dy: 2).contains(local) { return nil }
         return super.hitTest(point)
     }
 
@@ -111,7 +161,7 @@ final class ShellView: NSView {
 
     /// Détecte un clic reçu dans le trou (la transparence n'a pas laissé passer le clic).
     func isInHole(windowPoint: NSPoint) -> Bool {
-        guard let geometry else { return false }
+        guard !mirrorIsVisible, let geometry else { return false }
         let local = convert(windowPoint, from: nil)
         return geometry.holeRect.insetBy(dx: 3, dy: 3).contains(local)
     }

@@ -10,6 +10,9 @@ struct ShellGeometry: Equatable {
     var holeRect: CGRect
     /// Rayon des coins du trou.
     var holeCornerRadius: CGFloat
+
+    /// Rayon par défaut : cache les coins arrondis de la fenêtre du jeu sans rogner l'image.
+    static let defaultHoleCornerRadius: CGFloat = 12
 }
 
 /// Marges que la partie opaque doit couvrir autour du trou pour cacher la fenêtre du jeu :
@@ -41,19 +44,18 @@ struct Clearance: Equatable {
 protocol ShellArtwork {
     /// Nom affiché dans le diagnostic.
     var displayName: String { get }
-    /// Calcule la géométrie pour une échelle (×2, ×3, ×4) et les marges à couvrir.
-    func geometry(scale: Int, clearance: Clearance) -> ShellGeometry
+    /// Proportions (largeur / hauteur) de l'écran prévu par la coque, utilisées quand on impose une taille.
+    var preferredAspect: CGFloat { get }
+    /// Calcule la géométrie autour d'un écran de jeu de taille donnée (en points).
+    func geometry(holeSize: CGSize, clearance: Clearance) -> ShellGeometry
     /// Dessine la coque. Le trou est découpé ensuite par l'appelant.
     func draw(in context: CGContext, geometry: ShellGeometry, clearance: Clearance)
 }
 
-/// Résolution de référence de l'écran (GBA) : l'écran du jeu fait 240×160 × échelle.
+/// Proportions de référence d'un écran GBA (240×160).
 enum ReferenceScreen {
     static let size = CGSize(width: 240, height: 160)
-
-    static func holeSize(scale: Int) -> CGSize {
-        CGSize(width: size.width * CGFloat(scale), height: size.height * CGFloat(scale))
-    }
+    static let aspect: CGFloat = 1.5
 }
 
 enum Drawing {

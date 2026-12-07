@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuController: StatusMenuController?
     private var hotKey: HotKey?
     private var permissionTimer: Timer?
+    /// Fichiers .deltaskin ouverts avant la fin du démarrage (double-clic dans le Finder).
+    private var pendingSkinURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.info("ConsoleFrame démarre (\(Bundle.main.bundleIdentifier ?? "sans bundle"))")
@@ -39,6 +41,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             waitForPermission()
         }
         controller.start()
+        if !pendingSkinURLs.isEmpty {
+            let urls = pendingSkinURLs
+            pendingSkinURLs = []
+            SkinImportFlow.importFiles(urls, controller: controller)
+        }
+    }
+
+    /// Double-clic sur un .deltaskin dans le Finder (ou glisser sur l'icône de l'app).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let controller else {
+            pendingSkinURLs.append(contentsOf: urls)
+            return
+        }
+        SkinImportFlow.importFiles(urls, controller: controller)
     }
 
     /// Vérifie régulièrement si l'autorisation a été accordée, pour démarrer sans relancer l'app.

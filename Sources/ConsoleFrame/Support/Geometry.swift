@@ -68,3 +68,22 @@ extension CGPoint {
 extension CGSize {
     var shortDescription: String { String(format: "%.1f×%.1f", width, height) }
 }
+
+extension CGRect {
+    init(center: CGPoint, size: CGSize) {
+        self.init(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+    }
+}
+
+/// Hauteur de la barre de titre standard sur la version de macOS en cours
+/// (celle d'une fenêtre classique, comme celle de PokeMMO).
+enum TitleBar {
+    @MainActor
+    static let standardHeight: CGFloat = {
+        let content = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let frame = NSWindow.frameRect(forContentRect: content,
+                                       styleMask: [.titled, .closable, .miniaturizable, .resizable])
+        let height = frame.height - content.height
+        return height > 0 ? height : 28
+    }()
+}

@@ -28,12 +28,14 @@ enum Diagnostics {
 
         add()
         add("--- Réglages ---")
-        add("Taille : ×\(settings.scale)")
+        add("Mode : \(settings.windowMode.displayName)")
+        add("Taille de l'écran : \(settings.gameSize.displayName)")
         add("Coque : \(settings.shellChoice.storage) → \(controller.artwork.displayName)")
-        add("Hauteur de barre de titre : \(settings.titleBarHeight) pt")
+        let titleBarMode = settings.titleBarAuto ? "auto" : "manuelle"
+        add("Barre de titre : \(controller.effectiveTitleBar) pt (\(titleBarMode) ; mesurée \(TitleBar.standardHeight) pt, manuelle \(settings.titleBarManual) pt)")
         add("Recouvrement : \(settings.overlap) pt")
         add("Repli clics (suivi de la souris) : \(settings.clickThroughFallback ? "oui" : "non")\(controller.clickFallbackAutoEnabled ? " (activé automatiquement)" : "")")
-        add("Repli ordre (toujours au premier plan) : \(settings.alwaysOnTopFallback ? "oui" : "non")")
+        add("Autorisation Enregistrement de l'écran : \(GameMirror.hasPermission ? "ACCORDÉE" : "non accordée")")
         add("Console affichée (réglage) : \(settings.shellVisible ? "oui" : "non")")
         add("App cible : « \(settings.targetAppName) »")
         add("Centre du trou mémorisé : \(settings.holeCenter?.shortDescription ?? "aucun")")
@@ -55,11 +57,12 @@ enum Diagnostics {
             add("Trou à l'écran (AppKit) : \(hole.shortDescription)")
             add("Trou à l'écran (AX) : \(ScreenGeometry.axRect(fromAppKit: hole).shortDescription)")
         }
-        if let desired = controller.desiredGameFrame {
-            add("Cadre voulu pour le jeu (AX) : \(ScreenGeometry.axRect(fromAppKit: desired).shortDescription)")
+        if let gameFrame = controller.gameFrame {
+            add("Fenêtre du jeu suivie (AppKit) : \(gameFrame.shortDescription)")
+            add("Fenêtre du jeu suivie (AX) : \(ScreenGeometry.axRect(fromAppKit: gameFrame).shortDescription)")
         }
-        add("Dernier cadre demandé (AX) : \(controller.requestedGameFrameAX?.shortDescription ?? "—")")
-        add("Dernier cadre obtenu (AX) : \(controller.acceptedGameFrameAX?.shortDescription ?? "—")")
+        add("Refus de taille : \(controller.lastSizeWarning ?? "aucun")")
+        add("Copie vidéo (mode flottant) : \(controller.mirrorStatus)")
 
         add()
         add("--- Jeu ---")
