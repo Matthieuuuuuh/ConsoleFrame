@@ -177,9 +177,9 @@ final class ShellView: NSView {
         ]
         let text = NSAttributedString(string: holeMessage, attributes: attributes)
         let box = hole.insetBy(dx: 12, dy: 8)
-        let needed = text.boundingRect(with: box.size, options: [.usesLineFragmentOrigin])
+        let needed = text.boundingRect(with: box.size, options: [.usesLineFragmentOrigin], context: nil)
         let rect = CGRect(x: box.minX, y: box.midY - needed.height / 2, width: box.width, height: needed.height)
-        text.draw(with: rect, options: [.usesLineFragmentOrigin])
+        text.draw(with: rect, options: [.usesLineFragmentOrigin], context: nil)
     }
 
     /// Le trou ne capture rien côté AppKit (sauf quand la copie vidéo y est affichée).
