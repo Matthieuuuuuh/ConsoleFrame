@@ -72,6 +72,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionTimer = timer
     }
 
+    /// En quittant, la fenêtre du jeu rangée dans un coin revient au milieu de l'écran.
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.restoreGameWindow()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }

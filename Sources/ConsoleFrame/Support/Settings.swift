@@ -85,9 +85,28 @@ enum WindowMode: String, CaseIterable {
     }
 }
 
+/// Affichage de la console.
+enum ConsoleMode: String, CaseIterable {
+    /// Petite console posée sur le bureau : copie vidéo réduite du jeu, la vraie fenêtre est rangée dans un coin.
+    case mini
+    /// Grand écran : la vraie fenêtre du jeu est dans la console (souris utilisable).
+    case large
+
+    var displayName: String {
+        switch self {
+        case .mini: return "Mini console (copie réduite du jeu, jeu au clavier)"
+        case .large: return "Grand écran (vraie fenêtre du jeu, souris utilisable)"
+        }
+    }
+}
+
 /// Réglages persistants (UserDefaults). Les clés sont partagées avec les Préférences SwiftUI (@AppStorage).
 enum SettingsKey {
     static let gameSize = "gameSize"
+    static let consoleMode = "consoleMode"
+    static let miniWidth = "miniConsoleWidth"
+    static let miniCenterX = "miniConsoleCenterX"
+    static let miniCenterY = "miniConsoleCenterY"
     static let windowMode = "windowMode"
     static let shellChoice = "shellChoice"
     static let titleBarAuto = "titleBarAuto"
@@ -115,6 +134,8 @@ final class AppSettings {
         defaults.register(defaults: [
             SettingsKey.gameSize: GameSize.fit.rawValue,
             SettingsKey.windowMode: WindowMode.desktop.rawValue,
+            SettingsKey.consoleMode: ConsoleMode.mini.rawValue,
+            SettingsKey.miniWidth: 0.0,
             SettingsKey.shellChoice: ShellChoice.builtin(.violet).storage,
             SettingsKey.titleBarAuto: true,
             SettingsKey.titleBarHeight: SettingsDefault.titleBarHeight,
@@ -132,6 +153,36 @@ final class AppSettings {
     var gameSize: GameSize {
         get { GameSize(rawValue: defaults.string(forKey: SettingsKey.gameSize) ?? "") ?? .follow }
         set { defaults.set(newValue.rawValue, forKey: SettingsKey.gameSize) }
+    }
+
+    var consoleMode: ConsoleMode {
+        get { ConsoleMode(rawValue: defaults.string(forKey: SettingsKey.consoleMode) ?? "") ?? .mini }
+        set { defaults.set(newValue.rawValue, forKey: SettingsKey.consoleMode) }
+    }
+
+    /// Largeur de la mini console (ombre comprise), 0 = taille automatique (environ 1/8 de l'écran).
+    var miniWidth: CGFloat {
+        get { CGFloat(max(defaults.double(forKey: SettingsKey.miniWidth), 0)) }
+        set { defaults.set(Double(newValue), forKey: SettingsKey.miniWidth) }
+    }
+
+    /// Centre de la mini console (repère AppKit), nil = coin inférieur droit de l'écran.
+    var miniCenter: CGPoint? {
+        get {
+            guard defaults.object(forKey: SettingsKey.miniCenterX) != nil,
+                  defaults.object(forKey: SettingsKey.miniCenterY) != nil else { return nil }
+            return CGPoint(x: defaults.double(forKey: SettingsKey.miniCenterX),
+                           y: defaults.double(forKey: SettingsKey.miniCenterY))
+        }
+        set {
+            if let point = newValue {
+                defaults.set(Double(point.x), forKey: SettingsKey.miniCenterX)
+                defaults.set(Double(point.y), forKey: SettingsKey.miniCenterY)
+            } else {
+                defaults.removeObject(forKey: SettingsKey.miniCenterX)
+                defaults.removeObject(forKey: SettingsKey.miniCenterY)
+            }
+        }
     }
 
     var windowMode: WindowMode {
@@ -208,6 +259,7 @@ final class AppSettings {
     /// Instantané des réglages qui influencent la géométrie ou le comportement.
     struct Snapshot: Equatable {
         var gameSize: GameSize
+        var consoleMode: ConsoleMode
         var windowMode: WindowMode
         var shellChoice: ShellChoice
         var titleBarAuto: Bool
@@ -220,6 +272,7 @@ final class AppSettings {
 
     var snapshot: Snapshot {
         Snapshot(gameSize: gameSize,
+                 consoleMode: consoleMode,
                  windowMode: windowMode,
                  shellChoice: shellChoice,
                  titleBarAuto: titleBarAuto,

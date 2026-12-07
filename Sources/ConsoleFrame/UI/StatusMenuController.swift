@@ -29,8 +29,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// Icône de manette, ou triangle d'alerte quand une autorisation manque.
     func refreshIcon() {
         guard let button = statusItem.button else { return }
-        let missingAccess = !AccessibilityPermission.isTrusted
-            || (settings.windowMode == .floating && !GameMirror.hasPermission)
+        let missingAccess = !AccessibilityPermission.isTrusted || controller.needsMirrorPermission
         let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ConsoleFrame")
         image?.isTemplate = true
@@ -48,7 +47,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if !AccessibilityPermission.isTrusted {
             menu.addItem(item("Ouvrir les réglages d'accessibilité…", #selector(openAccessibility)))
         }
-        if settings.windowMode == .floating && !GameMirror.hasPermission {
+        if controller.needsMirrorPermission {
             menu.addItem(item("⚠︎ Autoriser l'enregistrement de l'écran…", #selector(openScreenRecording)))
         }
         menu.addItem(.separator())
@@ -58,6 +57,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         toggle.keyEquivalent = "c"
         toggle.keyEquivalentModifierMask = [.control, .option, .command]
         menu.addItem(toggle)
+
+        // Affichage : mini console ou grand écran
+        for mode in ConsoleMode.allCases {
+            let entry = item(mode.displayName, #selector(chooseConsoleMode(_:)))
+            entry.representedObject = mode.rawValue
+            entry.state = settings.consoleMode == mode ? .on : .off
+            menu.addItem(entry)
+        }
+        menu.addItem(disabled("Double-clic sur la console pour passer de l'un à l'autre"))
+        menu.addItem(disabled("Taille : tire un coin de la console ou pince le trackpad dessus"))
+        if settings.consoleMode == .mini {
+            menu.addItem(item("Mini console : taille par défaut (1/8 de l'écran)", #selector(resetMiniSize)))
+        }
+        menu.addItem(.separator())
 
         // Mode de fenêtre
         let modeMenu = NSMenu()
@@ -70,7 +83,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         modeMenu.addItem(.separator())
         modeMenu.addItem(disabled("Flottante : reste devant tes apps, le jeu continue de s'y afficher."))
         modeMenu.addItem(disabled("Posée : se range derrière les apps comme une fenêtre normale."))
-        menu.addItem(submenu("Mode", modeMenu))
+        menu.addItem(submenu("Position", modeMenu))
 
         // Taille de l'écran du jeu
         let sizeMenu = NSMenu()
@@ -85,7 +98,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             sizeMenu.addItem(.separator())
             sizeMenu.addItem(disabled("Fenêtre PokeMMO actuelle : \(Int(frame.width))×\(Int(frame.height)) pt"))
         }
-        menu.addItem(submenu("Taille de l'écran", sizeMenu))
+        sizeMenu.addItem(.separator())
+        sizeMenu.addItem(disabled("Taille de la vraie fenêtre de PokeMMO (grand écran,"))
+        sizeMenu.addItem(disabled("et résolution de la copie en mini console)."))
+        menu.addItem(submenu("Taille du jeu", sizeMenu))
         if controller.consoleOverflowsScreen && settings.gameSize != .fit {
             menu.addItem(item("⚠︎ La console dépasse de l'écran : l'ajuster", #selector(fitToScreen)))
         }
@@ -201,6 +217,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func chooseSize(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let size = GameSize(rawValue: raw) else { return }
         settings.gameSize = size
+    }
+
+    @objc private func chooseConsoleMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = ConsoleMode(rawValue: raw) else { return }
+        settings.consoleMode = mode
+    }
+
+    @objc private func resetMiniSize() {
+        controller.resetMiniSize()
     }
 
     @objc private func fitToScreen() {

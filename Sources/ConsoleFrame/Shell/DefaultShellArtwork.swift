@@ -26,7 +26,7 @@ struct DefaultShellArtwork: ShellArtwork {
 
     func layout(holeSize: CGSize, clearance: Clearance) -> Layout {
         // Unité de dessin : suit la taille de l'écran, bornée pour que la coque reste raisonnable.
-        let u = min(max(holeSize.height / 480, 0.75), 1.15)
+        let u = min(max(holeSize.height / 480, 0.4), 1.15)
         let bezelLeft = max(20 * u, clearance.left)
         let bezelRight = max(20 * u, clearance.right)
         let bezelBottom = max(20 * u, clearance.bottom)

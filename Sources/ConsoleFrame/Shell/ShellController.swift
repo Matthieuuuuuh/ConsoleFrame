@@ -1,8 +1,11 @@
 import AppKit
 
-/// Cœur de l'app. Principe : **la console suit la fenêtre du jeu**.
-/// La fenêtre de PokeMMO garde sa taille (donc toute son interface) ; la coque se cale autour de son
-/// cadre réel à chaque déplacement ou changement de taille. Glisser la coque déplace le jeu.
+/// Cœur de l'app. Deux affichages :
+/// - **mini console** (par défaut) : une petite console posée sur le bureau affiche une copie vidéo réduite
+///   du jeu ; la vraie fenêtre de PokeMMO garde une taille confortable et attend rangée dans un coin de l'écran.
+///   On joue au clavier (un clic sur la console met PokeMMO au premier plan).
+/// - **grand écran** : la vraie fenêtre du jeu est dans la console (souris utilisable) ; la console la suit.
+/// Aucune entrée n'est jamais envoyée au jeu : seule sa fenêtre est déplacée ou redimensionnée.
 @MainActor
 final class ShellController: NSObject, ShellViewDelegate {
     private let settings: AppSettings
@@ -23,9 +26,16 @@ final class ShellController: NSObject, ShellViewDelegate {
     private(set) var lastHiddenReason = "démarrage"
     private(set) var lastSizeWarning: String?
     private(set) var clickFallbackAutoEnabled = false
+    /// Mini console : la vraie fenêtre est rangée dans un coin ; cadre obtenu (repère AppKit).
+    private(set) var parkedGameFrame: CGRect?
     /// Vrai quand la coque doit être affichée (jeu trouvé, visible, sur ce bureau).
     private var isShown = false
     private var isDragging = false
+    private var isResizing = false
+    private var ignoreDefaultsChanges = false
+    private var resizeAnchor: (point: CGPoint, fraction: CGPoint)?
+    private var liveWidth: CGFloat = 0
+    private var magnifyEndWork: DispatchWorkItem?
     private var tickCount = 0
     private var syncWorkItem: DispatchWorkItem?
     private var timer: Timer?
@@ -45,8 +55,8 @@ final class ShellController: NSObject, ShellViewDelegate {
         panel.shellView = shellView
         shellView.delegate = self
         shellView.installMirrorLayer(mirror.containerLayer)
-        mirror.onVisibilityChange = { [weak self] visible in
-            self?.shellView.mirrorIsVisible = visible
+        mirror.onVisibilityChange = { [weak self] _ in
+            self?.updateScreenState()
             self?.clickFallback.update()
         }
         clickFallback = ClickThroughFallback(panel: panel) { [weak self] in self?.clickThroughHole }
@@ -83,8 +93,9 @@ final class ShellController: NSObject, ShellViewDelegate {
         self.timer = timer
 
         clickFallback.setEnabled(settings.clickThroughFallback)
-        if settings.windowMode == .floating && !GameMirror.hasPermission {
-            Log.warn("Mode flottant sans autorisation d'enregistrement de l'écran : pas de copie du jeu")
+        if needsMirrorPermission {
+            Log.warn("Copie du jeu sans autorisation d'enregistrement de l'écran : demande affichée")
+            GameMirror.requestPermission()
         }
         refreshTarget()
         updateVisibility()
@@ -92,13 +103,26 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     // MARK: - Géométrie
 
+    var isMini: Bool { settings.consoleMode == .mini }
+
+    /// La copie vidéo est nécessaire (mini console, ou mode flottant) mais pas autorisée.
+    var needsMirrorPermission: Bool {
+        (isMini || settings.windowMode == .floating) && !GameMirror.hasPermission
+    }
+
     /// Hauteur de barre de titre utilisée (mesurée automatiquement ou réglée à la main).
     var effectiveTitleBar: CGFloat {
         settings.titleBarAuto ? TitleBar.standardHeight : settings.titleBarManual
     }
 
+    /// Marges de la vraie fenêtre du jeu (barre de titre, bords).
     var clearance: Clearance {
         Clearance(titleBar: effectiveTitleBar, overlap: settings.overlap)
+    }
+
+    /// Marges à dessiner : aucune dans la mini console (la vraie fenêtre n'y est pas).
+    private var drawingClearance: Clearance {
+        isMini ? Clearance(titleBar: 0, overlap: 0) : clearance
     }
 
     /// Écran du jeu en coordonnées écran AppKit.
@@ -107,9 +131,9 @@ final class ShellController: NSObject, ShellViewDelegate {
         return geometry.holeRect.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
     }
 
-    /// Zone où les clics doivent traverser la coque (aucune quand la copie vidéo est affichée).
+    /// Zone où les clics doivent traverser la coque (aucune en mini console ou quand la copie est affichée).
     private var clickThroughHole: CGRect? {
-        mirror.isVisible ? nil : holeOnScreen
+        (isMini || mirror.isVisible) ? nil : holeOnScreen
     }
 
     var panelFrame: CGRect { panel.frame }
@@ -146,32 +170,41 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
     }
 
-    /// Recharge la coque (couleur, skin, réglages) et la recale sur le jeu.
+    /// Recharge la coque (couleur, skin, réglages) et recale la console.
     func reloadArtwork() {
         artwork = makeArtwork(for: settings.shellChoice)
-        shellView.clearance = clearance
+        shellView.clearance = drawingClearance
         shellView.artwork = artwork
-        if target != nil {
+        if isMini {
+            layoutMini(force: true)
+            parkedGameFrame = nil      // proportions de la nouvelle coque
+            parkGame()
+        } else if target != nil {
             placeGame(center: nil)
         } else {
             rebuildGeometry(holeSize: CGSize(width: 960, height: 640))
         }
+        updateScreenState()
         Log.info("Coque : \(artwork.displayName)")
         onStateChange?()
     }
 
     private func rebuildGeometry(holeSize: CGSize) {
-        geometry = artwork.geometry(holeSize: holeSize, clearance: clearance)
-        shellView.clearance = clearance
+        geometry = artwork.geometry(holeSize: holeSize, clearance: drawingClearance)
+        shellView.clearance = drawingClearance
         shellView.geometry = geometry
     }
 
-    /// Recale la console sur le cadre réel de la fenêtre du jeu.
+    /// Lit le cadre réel du jeu ; en grand écran, recale la console dessus.
     func syncToGame(force: Bool = false) {
         guard let target, let frameAX = AX.frame(target.window) else { return }
         let frame = ScreenGeometry.appKitRect(fromAX: frameAX)
         if !force, let gameFrame, gameFrame.isClose(to: frame, tolerance: 0.5) { return }
         gameFrame = frame
+        if isMini {
+            updateMirror()
+            return
+        }
         let hole = screenRect(forGameFrame: frame)
         guard hole.width > 40, hole.height > 40 else { return }
 
@@ -192,39 +225,45 @@ final class ShellController: NSObject, ShellViewDelegate {
         updateMirror()
     }
 
-    /// Déplace et/ou redimensionne la fenêtre du jeu (taille imposée, recentrage, retour dans l'écran),
+    /// Taille de l'écran du jeu voulue en grand écran (selon le menu « Taille du jeu »).
+    private func desiredHoleSize(current: CGSize, visible: CGRect) -> CGSize {
+        let c = clearance
+        switch settings.gameSize {
+        case .follow:
+            return current
+        case .fit:
+            return fittedHoleSize(in: visible)
+        default:
+            let width = settings.gameSize.width ?? current.width
+            var size = CGSize(width: width, height: (width / artwork.preferredAspect).rounded())
+            // La fenêtre du jeu doit tenir dans l'écran du Mac.
+            let maxWidth = visible.width - 2 * c.overlap
+            let maxHeight = visible.height - c.titleBar - 2 * c.overlap
+            let shrink = min(1, maxWidth / size.width, maxHeight / size.height)
+            if shrink < 1 {
+                size = CGSize(width: (size.width * shrink).rounded(), height: (size.height * shrink).rounded())
+            }
+            return size
+        }
+    }
+
+    /// Grand écran : déplace et/ou redimensionne la fenêtre du jeu (taille choisie, retour dans l'écran),
     /// puis recale la console sur le résultat réel.
-    func placeGame(center requestedCenter: CGPoint?) {
-        guard let target, let frameAX = AX.frame(target.window) else { return }
+    func placeGame(center requestedCenter: CGPoint?, on preferredScreen: NSScreen? = nil) {
+        guard !isMini, let target, let frameAX = AX.frame(target.window) else { return }
         let frame = ScreenGeometry.appKitRect(fromAX: frameAX)
         let c = clearance
         let currentHole = screenRect(forGameFrame: frame)
         var center = requestedCenter ?? currentHole.center
-        let screen = ScreenGeometry.screen(containing: center) ?? NSScreen.main
+        let screen = preferredScreen ?? ScreenGeometry.screen(containing: center) ?? NSScreen.main
         let visible = screen?.visibleFrame ?? frame
 
-        var holeSize = currentHole.size
-        switch settings.gameSize {
-        case .follow:
-            break
-        case .fit:
-            holeSize = fittedHoleSize(in: visible)
-            if requestedCenter == nil {
-                // La console entière est centrée sur l'écran.
-                let geo = artwork.geometry(holeSize: holeSize, clearance: c)
-                center = CGPoint(x: visible.midX + geo.holeRect.midX - geo.canvasSize.width / 2,
-                                 y: visible.midY + geo.holeRect.midY - geo.canvasSize.height / 2)
-            }
-        default:
-            let width = settings.gameSize.width ?? holeSize.width
-            holeSize = CGSize(width: width, height: (width / artwork.preferredAspect).rounded())
-            // La fenêtre du jeu doit tenir dans l'écran du Mac.
-            let maxWidth = visible.width - 2 * c.overlap
-            let maxHeight = visible.height - c.titleBar - 2 * c.overlap
-            let shrink = min(1, maxWidth / holeSize.width, maxHeight / holeSize.height)
-            if shrink < 1 {
-                holeSize = CGSize(width: (holeSize.width * shrink).rounded(), height: (holeSize.height * shrink).rounded())
-            }
+        let holeSize = desiredHoleSize(current: currentHole.size, visible: visible)
+        if settings.gameSize == .fit && requestedCenter == nil {
+            // La console entière est centrée sur l'écran.
+            let geo = artwork.geometry(holeSize: holeSize, clearance: c)
+            center = CGPoint(x: visible.midX + geo.holeRect.midX - geo.canvasSize.width / 2,
+                             y: visible.midY + geo.holeRect.midY - geo.canvasSize.height / 2)
         }
         let hole = keepOnScreen(hole: CGRect(center: center, size: holeSize), in: visible)
         let desired = c.gameWindowFrame(forHole: hole)
@@ -236,14 +275,18 @@ final class ShellController: NSObject, ShellViewDelegate {
         let desiredAX = ScreenGeometry.axRect(fromAppKit: desired)
         mover.setFrame(desiredAX, of: target.window, moveOnly: sizeUnchanged) { [weak self] actual in
             guard let self else { return }
-            if let actual, !actual.isClose(to: desiredAX, tolerance: 2) {
-                self.lastSizeWarning = "demandé \(desiredAX.shortDescription), obtenu \(actual.shortDescription)"
-                Log.warn("Le jeu n'a pas accepté le cadre demandé : \(self.lastSizeWarning ?? "")")
-            } else {
-                self.lastSizeWarning = nil
-            }
+            self.recordSizeResult(requested: desiredAX, actual: actual)
             self.syncToGame(force: true)
             self.updateOrdering()
+        }
+    }
+
+    private func recordSizeResult(requested: CGRect, actual: CGRect?) {
+        if let actual, abs(actual.width - requested.width) > 2 || abs(actual.height - requested.height) > 2 {
+            lastSizeWarning = "demandé \(requested.size.shortDescription), obtenu \(actual.size.shortDescription)"
+            Log.warn("Le jeu n'a pas accepté la taille demandée : \(lastSizeWarning ?? "")")
+        } else {
+            lastSizeWarning = nil
         }
     }
 
@@ -294,19 +337,180 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     /// Vrai si la console dépasse de l'écran du Mac (proposer « Ajuster à l'écran »).
     var consoleOverflowsScreen: Bool {
-        guard panel.isVisible, let screen = ScreenGeometry.screen(containing: panel.frame.center) else { return false }
+        guard !isMini, panel.isVisible,
+              let screen = ScreenGeometry.screen(containing: panel.frame.center) else { return false }
         let console = panel.frame.insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
         return !screen.visibleFrame.insetBy(dx: -1, dy: -1).contains(console)
     }
 
-    /// « Replacer la console » : recentre la console sur l'écran où se trouve la souris.
+    // MARK: - Mini console
+
+    private var miniScreen: NSScreen? {
+        if let center = settings.miniCenter, let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) {
+            return screen
+        }
+        return NSScreen.main ?? NSScreen.screens.first
+    }
+
+    /// Largeur par défaut : une console d'environ 1/8 de la surface de l'écran.
+    private func defaultMiniWidth(for screen: NSScreen?) -> CGFloat {
+        let frame = screen?.frame ?? CGRect(x: 0, y: 0, width: 1728, height: 1117)
+        let aspect = max(artwork.preferredAspect, 0.1)
+        let sample = artwork.geometry(holeSize: CGSize(width: 300, height: 300 / aspect), clearance: drawingClearance).canvasSize
+        let canvasAspect = sample.width / max(sample.height, 1)
+        let area = frame.width * frame.height / 8
+        return (area * canvasAspect).squareRoot().rounded()
+    }
+
+    private func miniWidth(for screen: NSScreen?) -> CGFloat {
+        let visibleWidth = screen?.visibleFrame.width ?? 1728
+        let stored = settings.miniWidth
+        let width = stored > 0 ? stored : defaultMiniWidth(for: screen)
+        return min(max(width, Self.minimumMiniWidth), visibleWidth + 2 * Self.shadowAllowance)
+    }
+
+    private static let minimumMiniWidth: CGFloat = 200
+
+    /// Place la mini console (taille et position mémorisées, coin inférieur droit par défaut).
+    private func layoutMini(force: Bool = false) {
+        guard isMini else { return }
+        let screen = miniScreen
+        let width = miniWidth(for: screen)
+        let holeSize = artwork.holeSize(forCanvasWidth: width, clearance: drawingClearance)
+        if force || abs(geometry.holeRect.width - holeSize.width) > 0.5 || abs(geometry.holeRect.height - holeSize.height) > 0.5 {
+            rebuildGeometry(holeSize: holeSize)
+        }
+        let canvas = geometry.canvasSize
+        let visible = screen?.visibleFrame ?? CGRect(origin: .zero, size: canvas)
+        let center = settings.miniCenter ?? CGPoint(x: visible.maxX - canvas.width / 2 + 8,
+                                                    y: visible.minY + canvas.height / 2 - 8)
+        var frame = CGRect(center: center, size: canvas)
+        // Ramène la console dans l'écran si elle en sort (écran débranché, changement de résolution…).
+        let body = frame.insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
+        let dx = Self.shift(body.minX, body.maxX, body.minX, body.maxX, visible.minX, visible.maxX)
+        let dy = Self.shift(body.minY, body.maxY, body.minY, body.maxY, visible.minY, visible.maxY)
+        frame = frame.offsetBy(dx: dx, dy: dy)
+        if !panel.frame.isClose(to: frame, tolerance: 0.25) {
+            panel.setFrame(frame, display: true)
+        }
+        updateMirror()
+    }
+
+    /// Mini console : range la vraie fenêtre du jeu dans un coin de l'écran (presque entièrement hors de l'écran),
+    /// à une taille où l'interface de PokeMMO s'affiche en entier.
+    private func parkGame() {
+        guard isMini, isShown, !isResizing, let target, let frameAX = AX.frame(target.window) else { return }
+        let frame = ScreenGeometry.appKitRect(fromAX: frameAX)
+        let screen = ScreenGeometry.screen(containing: panel.frame.center) ?? miniScreen
+        guard let screen else { return }
+        let current = screenRect(forGameFrame: frame).size
+        let holeSize = desiredHoleSize(current: current, visible: screen.visibleFrame)
+        let size = clearance.gameWindowFrame(forHole: CGRect(origin: .zero, size: holeSize)).size
+        let desired = parkingFrame(size: size, on: screen)
+        if let parkedGameFrame, parkedGameFrame.isClose(to: frame, tolerance: 2) {
+            return   // déjà rangée (macOS a pu ajuster la position ou la taille : on ne lutte pas)
+        }
+        if desired.isClose(to: frame, tolerance: 1) {
+            parkedGameFrame = frame
+            return
+        }
+        let sizeUnchanged = abs(desired.width - frame.width) < 0.5 && abs(desired.height - frame.height) < 0.5
+        let desiredAX = ScreenGeometry.axRect(fromAppKit: desired)
+        Log.info("Jeu rangé dans le coin : \(desiredAX.shortDescription)")
+        mover.setFrame(desiredAX, of: target.window, moveOnly: sizeUnchanged) { [weak self] actual in
+            guard let self, self.isMini else { return }
+            self.recordSizeResult(requested: desiredAX, actual: actual)
+            if let actual { self.parkedGameFrame = ScreenGeometry.appKitRect(fromAX: actual) }
+            self.syncToGame(force: true)
+        }
+    }
+
+    /// Coin où ranger la fenêtre : 1 point reste visible (macOS garde ainsi le jeu actif et sa capture possible).
+    private func parkingFrame(size: CGSize, on screen: NSScreen) -> CGRect {
+        let f = screen.frame
+        let candidates = [
+            CGRect(x: f.maxX - 1, y: f.minY + 1 - size.height, width: size.width, height: size.height),   // bas droite
+            CGRect(x: f.minX + 1 - size.width, y: f.minY + 1 - size.height, width: size.width, height: size.height), // bas gauche
+        ]
+        let others = NSScreen.screens.filter { $0 != screen }.map(\.frame)
+        for candidate in candidates where !others.contains(where: { $0.intersects(candidate.insetBy(dx: 2, dy: 2)) }) {
+            return candidate
+        }
+        return candidates[0]
+    }
+
+    /// Ramène la fenêtre du jeu au milieu de l'écran (fin de la mini console, console masquée, fermeture de l'app).
+    func restoreGameWindow() {
+        guard parkedGameFrame != nil, let target, let frameAX = AX.frame(target.window) else { return }
+        parkedGameFrame = nil
+        let screen = ScreenGeometry.screen(containing: panel.frame.center) ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return }
+        var frame = CGRect(center: visible.center, size: frameAX.size)
+        if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
+        AX.setPosition(target.window, ScreenGeometry.axRect(fromAppKit: frame).origin)
+        Log.info("Fenêtre du jeu ramenée au centre de l'écran")
+    }
+
+    /// Mini console → grand écran, ou l'inverse.
+    private func applyConsoleMode() {
+        shellView.clearance = drawingClearance
+        if isMini {
+            Log.info("Affichage : mini console")
+            if !GameMirror.hasPermission { GameMirror.requestPermission() }
+            layoutMini(force: true)
+            parkGame()
+        } else {
+            Log.info("Affichage : grand écran")
+            // Le grand écran s'ouvre sur l'écran de la mini console.
+            let center = panel.frame.center
+            parkedGameFrame = nil
+            placeGame(center: settings.gameSize == .fit ? nil : center,
+                      on: ScreenGeometry.screen(containing: center))
+        }
+        updateScreenState()
+        updateOrdering()
+    }
+
+    /// « Replacer la console » : mini console au coin inférieur droit, grand écran recentré.
     func recenter() {
         guard target != nil else { return }
+        if isMini {
+            settings.miniCenter = nil
+            layoutMini(force: true)
+            parkedGameFrame = nil
+            parkGame()
+            return
+        }
         let screen = ScreenGeometry.screen(containing: NSEvent.mouseLocation) ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
         let offset = CGPoint(x: geometry.holeRect.midX - geometry.canvasSize.width / 2,
                              y: geometry.holeRect.midY - geometry.canvasSize.height / 2)
         placeGame(center: CGPoint(x: visible.midX + offset.x, y: visible.midY + offset.y))
+    }
+
+    /// Remet la mini console à sa taille automatique (environ 1/8 de l'écran).
+    func resetMiniSize() {
+        settings.miniWidth = 0
+        if isMini { layoutMini(force: true) }
+    }
+
+    /// Écran de la console : trou transparent (grand écran) ou écran noir + copie vidéo (mini console).
+    private func updateScreenState() {
+        shellView.holeIsOpaque = isMini
+        shellView.mirrorIsVisible = mirror.isVisible
+        guard isMini else {
+            shellView.holeMessage = nil
+            return
+        }
+        if !GameMirror.hasPermission {
+            shellView.holeMessage = "Pour voir le jeu ici, autorise ConsoleFrame dans\nRéglages Système › Confidentialité et sécurité ›\nEnregistrement de l'écran (clic ici), puis relance l'app."
+        } else if target == nil {
+            shellView.holeMessage = "En attente de \(settings.targetAppName)…"
+        } else if let error = mirror.lastError, !mirror.isRunning {
+            shellView.holeMessage = "Copie du jeu impossible :\n\(error)\nDouble-clic : grand écran"
+        } else {
+            shellView.holeMessage = "Chargement du jeu…"
+        }
     }
 
     // MARK: - Cible
@@ -347,16 +551,17 @@ final class ShellController: NSObject, ShellViewDelegate {
         mirror.stop()
         target = newTarget
         gameFrame = nil
+        parkedGameFrame = nil
         lastSizeWarning = nil
         if let newTarget {
             Log.info("Jeu trouvé : \(newTarget.app.localizedName ?? "?") PID \(newTarget.pid), fenêtre \(newTarget.windowID.map { String($0) } ?? "?"), via \(newTarget.matchReason)")
             observer = GameWindowObserver(target: newTarget) { [weak self] event in
                 self?.handle(event)
             }
-            // Taille choisie, et console ramenée dans l'écran si elle dépasse.
-            placeGame(center: nil)
+            if !isMini { placeGame(center: nil) }
         }
         updateVisibility(forcePlacement: true)
+        updateScreenState()
         onStateChange?()
     }
 
@@ -377,13 +582,13 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
     }
 
-    /// Le jeu a bougé ou changé de taille : la console le suit.
+    /// Le jeu a bougé ou changé de taille : la console suit (grand écran) ou la copie s'adapte (mini).
     private func scheduleSync() {
-        guard !isDragging else { return }
+        guard !isDragging, !isResizing else { return }
         syncWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, !self.isDragging, !self.mover.isBusy else { return }
+                guard let self, !self.isDragging, !self.isResizing, !self.mover.isBusy else { return }
                 self.syncToGame()
             }
         }
@@ -395,7 +600,7 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     /// Raison pour laquelle la coque doit être masquée, ou nil si elle peut s'afficher.
     private func hiddenReason() -> String? {
-        if !settings.shellVisible { return "masquée par l'utilisateur" }
+        if !settings.shellVisible { return Self.userHiddenReason }
         if !AccessibilityPermission.isTrusted { return "autorisation d'accessibilité manquante" }
         guard let target else { return "jeu introuvable" }
         if target.app.isTerminated { return "jeu fermé" }
@@ -408,11 +613,15 @@ final class ShellController: NSObject, ShellViewDelegate {
         return nil
     }
 
+    private static let userHiddenReason = "masquée par l'utilisateur"
+
     func updateVisibility(forcePlacement: Bool = false) {
         if let reason = hiddenReason() {
             isShown = false
             if panel.isVisible { panel.orderOut(nil) }
             if mirror.isRunning { mirror.stop() }
+            // Console masquée à la main : le jeu ne doit pas rester caché dans un coin.
+            if reason == Self.userHiddenReason { restoreGameWindow() }
             if reason != lastHiddenReason {
                 Log.info("Coque masquée : \(reason)")
                 lastHiddenReason = reason
@@ -427,8 +636,15 @@ final class ShellController: NSObject, ShellViewDelegate {
                 Log.info("Coque affichée")
                 lastHiddenReason = ""
             }
-            syncToGame(force: true)
+            if isMini {
+                layoutMini()
+                parkGame()
+                syncToGame(force: true)
+            } else if !mover.isBusy {
+                syncToGame(force: true)
+            }
             updateOrdering()
+            updateScreenState()
             onStateChange?()
         }
     }
@@ -442,7 +658,16 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     func updateOrdering() {
         guard isShown, let target else { return }
-        if settings.windowMode == .floating || gameIsFrontmost || target.windowID == nil {
+        if isMini {
+            if settings.windowMode == .floating {
+                if panel.level != .floating { panel.level = .floating }
+                panel.orderFrontRegardless()
+            } else {
+                // Posée : fenêtre normale, elle passe devant quand on joue, derrière quand on clique ailleurs.
+                if panel.level != .normal { panel.level = .normal }
+                if !panel.isVisible || gameIsFrontmost { panel.orderFrontRegardless() }
+            }
+        } else if settings.windowMode == .floating || gameIsFrontmost || target.windowID == nil {
             // Flottante : toujours devant. Posée : devant aussi tant qu'on joue, pour qu'un clic dans
             // l'écran ne fasse pas passer la fenêtre du jeu (et sa barre de titre) devant la coque.
             if panel.level != .floating { panel.level = .floating }
@@ -455,9 +680,9 @@ final class ShellController: NSObject, ShellViewDelegate {
         updateMirror()
     }
 
-    /// Vérifie que la coque est bien juste au-dessus du jeu (mode posé, jeu en arrière-plan).
+    /// Grand écran posé : vérifie que la coque est bien juste au-dessus du jeu.
     private func verifyOrdering() {
-        guard panel.isVisible, settings.windowMode == .desktop, !gameIsFrontmost,
+        guard !isMini, panel.isVisible, settings.windowMode == .desktop, !gameIsFrontmost,
               let windowID = target?.windowID else { return }
         let above = WindowList.windows(option: [.optionOnScreenAboveWindow], relativeTo: windowID)
             .filter { $0.layer == 0 && $0.alpha > 0 }
@@ -467,23 +692,43 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
     }
 
-    // MARK: - Copie vidéo (mode flottant)
+    // MARK: - Copie vidéo
 
     private func updateMirror() {
-        guard settings.windowMode == .floating, panel.isVisible, GameMirror.hasPermission,
+        let wanted = isMini || settings.windowMode == .floating
+        guard wanted, isShown, panel.isVisible, GameMirror.hasPermission,
               let windowID = target?.windowID, let gameFrame else {
             if mirror.isRunning { mirror.stop() }
+            updateScreenState()
             return
         }
-        let gameInView = gameFrame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
-        mirror.layout(hole: geometry.holeRect, cornerRadius: geometry.holeCornerRadius, gameFrame: gameInView)
-        let scale = ScreenGeometry.screen(containing: gameFrame.center)?.backingScaleFactor ?? 2
-        mirror.start(windowID: windowID, pixelSize: CGSize(width: gameFrame.width * scale, height: gameFrame.height * scale))
-        mirror.setVisible(!gameIsFrontmost)
+        let backing = ScreenGeometry.screen(containing: panel.frame.center)?.backingScaleFactor ?? 2
+        if isMini {
+            // Copie réduite : l'écran du jeu (sans barre de titre ni bords) remplit l'écran de la console.
+            let real = screenRect(forGameFrame: gameFrame)
+            let hole = geometry.holeRect
+            guard real.width > 1, real.height > 1 else { return }
+            let s = min(hole.width / real.width, hole.height / real.height)
+            let ox = hole.minX + (hole.width - real.width * s) / 2
+            let oy = hole.minY + (hole.height - real.height * s) / 2
+            let image = CGRect(x: ox - (real.minX - gameFrame.minX) * s,
+                               y: oy - (real.minY - gameFrame.minY) * s,
+                               width: gameFrame.width * s,
+                               height: gameFrame.height * s)
+            mirror.layout(hole: hole, cornerRadius: geometry.holeCornerRadius, gameFrame: image)
+            mirror.start(windowID: windowID, pixelSize: CGSize(width: image.width * backing, height: image.height * backing))
+            mirror.setVisible(true)
+        } else {
+            let gameInView = gameFrame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
+            mirror.layout(hole: geometry.holeRect, cornerRadius: geometry.holeCornerRadius, gameFrame: gameInView)
+            mirror.start(windowID: windowID, pixelSize: CGSize(width: gameFrame.width * backing, height: gameFrame.height * backing))
+            mirror.setVisible(!gameIsFrontmost)
+        }
+        updateScreenState()
     }
 
     var mirrorStatus: String {
-        guard settings.windowMode == .floating else { return "inactive (mode posé)" }
+        guard isMini || settings.windowMode == .floating else { return "inactive (grand écran posé)" }
         guard GameMirror.hasPermission else { return "autorisation « Enregistrement de l'écran » manquante" }
         if let error = mirror.lastError, !mirror.isRunning { return "erreur : \(error)" }
         return mirror.isRunning ? (mirror.isVisible ? "en cours, affichée" : "en cours, cachée (jeu au premier plan)") : "arrêtée"
@@ -493,9 +738,18 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     func shellMouseDown() {
         guard let target else { return }
-        // Niveau flottant d'abord, pour que le jeu ne repasse pas devant la coque.
-        panel.level = .floating
-        panel.orderFrontRegardless()
+        if isMini && !GameMirror.hasPermission {
+            GameMirror.requestPermission()
+            GameMirror.openSystemSettings()
+        }
+        if isMini && settings.windowMode == .desktop {
+            panel.orderFrontRegardless()
+        } else {
+            // Niveau flottant d'abord, pour que le jeu ne repasse pas devant la coque.
+            panel.level = .floating
+            panel.orderFrontRegardless()
+        }
+        // Le jeu passe au premier plan : le clavier va directement à PokeMMO.
         AX.bringToFront(app: target.appElement, window: target.window)
         if !gameIsFrontmost {
             target.app.activate(options: [])
@@ -503,10 +757,15 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     func shellDragged(by delta: CGSize) {
-        guard target != nil, let current = gameFrame else { return }
+        guard target != nil else { return }
         isDragging = true
         clickFallback.isSuspended = true
         syncWorkItem?.cancel()
+        if isMini {
+            panel.setFrameOrigin(CGPoint(x: panel.frame.minX + delta.width, y: panel.frame.minY + delta.height))
+            return
+        }
+        guard let current = gameFrame else { return }
         var moved = current.offsetBy(dx: delta.width, dy: delta.height)
         // Le haut de la fenêtre du jeu ne doit pas passer sous la barre des menus.
         if let screen = ScreenGeometry.screen(containing: NSEvent.mouseLocation),
@@ -525,6 +784,14 @@ final class ShellController: NSObject, ShellViewDelegate {
     func shellMouseUp(didDrag: Bool) {
         guard didDrag else { return }
         clickFallback.isSuspended = false
+        if isMini {
+            isDragging = false
+            settings.miniCenter = panel.frame.center
+            // Nouvel écran ? La fenêtre rangée suit dans le coin de cet écran.
+            parkGame()
+            updateMirror()
+            return
+        }
         guard let target, let frame = gameFrame else {
             isDragging = false
             return
@@ -536,6 +803,114 @@ final class ShellController: NSObject, ShellViewDelegate {
             self.syncToGame(force: true)
             self.updateOrdering()
         }
+    }
+
+    func shellDoubleClicked() {
+        settings.consoleMode = isMini ? .large : .mini
+    }
+
+    // MARK: - Redimensionnement (coin de la console ou pincement)
+
+    func shellResizeBegan(anchor fraction: CGPoint) {
+        guard isShown else { return }
+        isResizing = true
+        clickFallback.isSuspended = true
+        syncWorkItem?.cancel()
+        let frame = panel.frame
+        resizeAnchor = (CGPoint(x: frame.minX + fraction.x * frame.width, y: frame.minY + fraction.y * frame.height), fraction)
+        liveWidth = frame.width
+    }
+
+    func shellResized(toMouse point: CGPoint, final: Bool) {
+        guard let anchor = resizeAnchor else { return }
+        let aspect = geometry.canvasSize.width / max(geometry.canvasSize.height, 1)
+        let width = max(abs(point.x - anchor.point.x), abs(point.y - anchor.point.y) * aspect)
+        applyConsoleWidth(width, anchor: anchor, final: final)
+    }
+
+    func shellMagnified(by magnification: CGFloat, final: Bool) {
+        guard isShown else { return }
+        if resizeAnchor == nil {
+            isResizing = true
+            clickFallback.isSuspended = true
+            syncWorkItem?.cancel()
+            let frame = panel.frame
+            resizeAnchor = (frame.center, CGPoint(x: 0.5, y: 0.5))
+            liveWidth = frame.width
+        }
+        guard let anchor = resizeAnchor else { return }
+        liveWidth *= 1 + magnification
+        // Filet de sécurité si la fin du geste n'arrive pas.
+        magnifyEndWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let anchor = self.resizeAnchor else { return }
+                self.applyConsoleWidth(self.liveWidth, anchor: anchor, final: true)
+            }
+        }
+        magnifyEndWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        applyConsoleWidth(liveWidth, anchor: anchor, final: final)
+    }
+
+    /// Nouvelle largeur de console, le point d'ancrage restant fixe à l'écran.
+    private func applyConsoleWidth(_ requested: CGFloat, anchor: (point: CGPoint, fraction: CGPoint), final: Bool) {
+        let screen = ScreenGeometry.screen(containing: anchor.point) ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? panel.frame
+        let maxWidth = visible.width + 2 * Self.shadowAllowance
+        let width = min(max(requested, Self.minimumMiniWidth), maxWidth)
+        if final {
+            magnifyEndWork?.cancel()
+            magnifyEndWork = nil
+            resizeAnchor = nil
+        }
+
+        if isMini {
+            rebuildGeometry(holeSize: artwork.holeSize(forCanvasWidth: width, clearance: drawingClearance))
+            panel.setFrame(anchoredFrame(geometry.canvasSize, anchor), display: true)
+            updateMirror()
+            if final {
+                isResizing = false
+                clickFallback.isSuspended = false
+                settings.miniWidth = panel.frame.width
+                settings.miniCenter = panel.frame.center
+            }
+            return
+        }
+
+        // Grand écran : la vraie fenêtre du jeu change de taille (pas en dessous de 480 pt de large).
+        guard let target else { return }
+        var holeSize = artwork.holeSize(forCanvasWidth: width, clearance: clearance)
+        if holeSize.width < 480 {
+            holeSize = CGSize(width: 480, height: (480 * holeSize.height / max(holeSize.width, 1)).rounded())
+        }
+        rebuildGeometry(holeSize: holeSize)
+        let frame = anchoredFrame(geometry.canvasSize, anchor)
+        panel.setFrame(frame, display: true)
+        let desired = clearance.gameWindowFrame(forHole: geometry.holeRect.offsetBy(dx: frame.minX, dy: frame.minY))
+        gameFrame = desired
+        let desiredAX = ScreenGeometry.axRect(fromAppKit: desired)
+        mover.setFrame(desiredAX, of: target.window) { [weak self] actual in
+            guard let self, final else { return }
+            self.recordSizeResult(requested: desiredAX, actual: actual)
+            self.isResizing = false
+            self.clickFallback.isSuspended = false
+            self.syncToGame(force: true)
+            self.updateOrdering()
+        }
+        if final && settings.gameSize != .follow {
+            // La taille choisie à la main est gardée : « Suivre la taille de PokeMMO ».
+            ignoreDefaultsChanges = true
+            settings.gameSize = .follow
+            ignoreDefaultsChanges = false
+            lastSnapshot = settings.snapshot
+        }
+    }
+
+    private func anchoredFrame(_ size: CGSize, _ anchor: (point: CGPoint, fraction: CGPoint)) -> CGRect {
+        CGRect(x: (anchor.point.x - anchor.fraction.x * size.width).rounded(),
+               y: (anchor.point.y - anchor.fraction.y * size.height).rounded(),
+               width: size.width, height: size.height)
     }
 
     func shellReceivedClickInHole() {
@@ -569,16 +944,24 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     @objc private func screensChanged(_ note: Notification) {
-        placeGame(center: nil)
+        if isMini {
+            layoutMini(force: true)
+            parkedGameFrame = nil
+            parkGame()
+        } else {
+            placeGame(center: nil)
+        }
     }
 
     @objc private func defaultsChanged(_ note: Notification) {
+        guard !ignoreDefaultsChanges else { return }
         let snapshot = settings.snapshot
         guard snapshot != lastSnapshot else { return }
         let previous = lastSnapshot
         lastSnapshot = snapshot
 
         if snapshot.targetAppName != previous.targetAppName {
+            restoreGameWindow()
             setTarget(nil)
             refreshTarget()
         }
@@ -588,15 +971,20 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
         if snapshot.windowMode != previous.windowMode {
             Log.info("Mode : \(snapshot.windowMode.displayName)")
-            if snapshot.windowMode == .floating && !GameMirror.hasPermission {
-                GameMirror.requestPermission()
-            }
+            if needsMirrorPermission { GameMirror.requestPermission() }
         }
-        if snapshot.shellChoice != previous.shellChoice || snapshot.titleBarAuto != previous.titleBarAuto
+        if snapshot.consoleMode != previous.consoleMode {
+            applyConsoleMode()
+        } else if snapshot.shellChoice != previous.shellChoice || snapshot.titleBarAuto != previous.titleBarAuto
             || snapshot.titleBarManual != previous.titleBarManual || snapshot.overlap != previous.overlap {
             reloadArtwork()
         } else if snapshot.gameSize != previous.gameSize {
-            placeGame(center: nil)
+            if isMini {
+                parkedGameFrame = nil
+                parkGame()
+            } else {
+                placeGame(center: nil)
+            }
         }
         updateVisibility(forcePlacement: true)
         updateOrdering()
@@ -611,10 +999,14 @@ final class ShellController: NSObject, ShellViewDelegate {
             refreshTarget()                                     // toutes les 3 s : fenêtre toujours là ?
         }
         updateVisibility()
-        if panel.isVisible && !isDragging && !mover.isBusy {
+        if panel.isVisible && !isDragging && !isResizing && !mover.isBusy {
             syncToGame()                                        // filet de sécurité si une notification manque
-            verifyOrdering()
-            if settings.windowMode == .floating { updateMirror() }
+            if isMini {
+                parkGame()                                      // la fenêtre est-elle toujours rangée ?
+            } else {
+                verifyOrdering()
+            }
+            updateMirror()
         }
     }
 

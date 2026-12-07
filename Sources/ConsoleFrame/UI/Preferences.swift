@@ -6,6 +6,7 @@ struct PreferencesView: View {
     /// Hauteur de barre de titre mesurée sur ce Mac (passée par la fenêtre, calculée sur le fil principal).
     let measuredTitleBar: CGFloat
 
+    @AppStorage(SettingsKey.consoleMode) private var consoleMode = ConsoleMode.mini.rawValue
     @AppStorage(SettingsKey.windowMode) private var windowMode = WindowMode.desktop.rawValue
     @AppStorage(SettingsKey.titleBarAuto) private var titleBarAuto = true
     @AppStorage(SettingsKey.titleBarHeight) private var titleBarHeight = SettingsDefault.titleBarHeight
@@ -15,7 +16,18 @@ struct PreferencesView: View {
 
     var body: some View {
         Form {
-            Section("Mode") {
+            Section("Affichage") {
+                Picker("Console", selection: $consoleMode) {
+                    ForEach(ConsoleMode.allCases, id: \.rawValue) { mode in
+                        Text(mode.displayName).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                Text("Mini console : une petite console (environ 1/8 de l'écran) affiche une copie réduite du jeu, l'interface de PokeMMO en entier. La vraie fenêtre attend rangée dans un coin de l'écran. Clique sur la console puis joue au clavier. Double-clic : grand écran, pour te servir de la souris dans le jeu. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Position") {
                 Picker("Console", selection: $windowMode) {
                     ForEach(WindowMode.allCases, id: \.rawValue) { mode in
                         Text(mode.displayName).tag(mode.rawValue)

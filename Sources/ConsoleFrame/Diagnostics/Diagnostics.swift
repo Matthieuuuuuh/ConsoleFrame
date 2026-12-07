@@ -28,7 +28,9 @@ enum Diagnostics {
 
         add()
         add("--- Réglages ---")
-        add("Mode : \(settings.windowMode.displayName)")
+        add("Affichage : \(settings.consoleMode.displayName)")
+        add("Mini console : largeur \(settings.miniWidth > 0 ? "\(settings.miniWidth) pt" : "auto (1/8 de l'écran)"), centre \(settings.miniCenter?.shortDescription ?? "coin inférieur droit")")
+        add("Position : \(settings.windowMode.displayName)")
         add("Taille de l'écran : \(settings.gameSize.displayName)")
         add("Coque : \(settings.shellChoice.storage) → \(controller.artwork.displayName)")
         let titleBarMode = settings.titleBarAuto ? "auto" : "manuelle"
@@ -62,6 +64,7 @@ enum Diagnostics {
             add("Fenêtre du jeu suivie (AX) : \(ScreenGeometry.axRect(fromAppKit: gameFrame).shortDescription)")
         }
         add("Refus de taille : \(controller.lastSizeWarning ?? "aucun")")
+        add("Jeu rangé dans le coin (AppKit) : \(controller.parkedGameFrame?.shortDescription ?? "non")")
         add("Copie vidéo (mode flottant) : \(controller.mirrorStatus)")
 
         add()

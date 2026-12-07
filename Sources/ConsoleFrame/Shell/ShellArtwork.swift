@@ -52,6 +52,22 @@ protocol ShellArtwork {
     func draw(in context: CGContext, geometry: ShellGeometry, clearance: Clearance)
 }
 
+extension ShellArtwork {
+    /// Taille d'écran (aux proportions de la coque) pour une console de largeur donnée (ombre comprise).
+    func holeSize(forCanvasWidth width: CGFloat, clearance: Clearance) -> CGSize {
+        let aspect = max(preferredAspect, 0.1)
+        var size = CGSize(width: max(width * 0.6, 20), height: max(width * 0.6, 20) / aspect)
+        for _ in 0..<8 {
+            let canvas = geometry(holeSize: size, clearance: clearance).canvasSize.width
+            guard canvas > 1 else { break }
+            let ratio = width / canvas
+            size = CGSize(width: max(size.width * ratio, 20), height: max(size.height * ratio, 20 / aspect))
+            if abs(ratio - 1) < 0.001 { break }
+        }
+        return CGSize(width: size.width.rounded(), height: size.height.rounded())
+    }
+}
+
 /// Proportions de référence d'un écran GBA (240×160).
 enum ReferenceScreen {
     static let size = CGSize(width: 240, height: 160)

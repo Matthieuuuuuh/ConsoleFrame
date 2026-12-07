@@ -80,7 +80,7 @@ final class SkinArtwork: ShellArtwork {
         let m = Self.shadowMargin
         let dx = m - content.minX
         let dy = m - content.minY
-        return Layout(unit: min(max(holeSize.height / 480, 0.75), 1.15),
+        return Layout(unit: min(max(holeSize.height / 480, 0.4), 1.15),
                       imageRect: imageRect.offsetBy(dx: dx, dy: dy),
                       screenRect: screen.offsetBy(dx: dx, dy: dy),
                       coverRect: cover.offsetBy(dx: dx, dy: dy),

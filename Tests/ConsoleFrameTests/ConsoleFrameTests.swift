@@ -54,6 +54,17 @@ final class LayoutTests: XCTestCase {
         context.closePDF()
     }
 
+    func testHoleSizeForConsoleWidth() {
+        let artwork = DefaultShellArtwork(color: .noir)
+        let clearance = Clearance(titleBar: 0, overlap: 0)
+        for width in [300.0, 620.0, 1200.0] as [CGFloat] {
+            let hole = artwork.holeSize(forCanvasWidth: width, clearance: clearance)
+            let canvas = artwork.geometry(holeSize: hole, clearance: clearance).canvasSize
+            XCTAssertEqual(canvas.width, width, accuracy: 2, "console de \(width) pt")
+            XCTAssertEqual(hole.width / hole.height, artwork.preferredAspect, accuracy: 0.02)
+        }
+    }
+
     func testGameSizes() {
         XCTAssertNil(GameSize.follow.width)
         XCTAssertNil(GameSize.fit.width)
