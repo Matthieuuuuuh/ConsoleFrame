@@ -67,7 +67,7 @@ final class GameWindowObserver {
         for name in Self.appNotifications {
             AXObserverAddNotification(created, target.appElement, name as CFString, refcon)
         }
-        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .defaultMode)
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
     }
 
     func invalidate() {
@@ -78,7 +78,7 @@ final class GameWindowObserver {
         for name in Self.appNotifications {
             AXObserverRemoveNotification(observer, target.appElement, name as CFString)
         }
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         self.observer = nil
     }
 
