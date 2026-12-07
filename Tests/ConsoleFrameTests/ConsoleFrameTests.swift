@@ -56,6 +56,9 @@ final class LayoutTests: XCTestCase {
 
     func testGameSizes() {
         XCTAssertNil(GameSize.follow.width)
+        XCTAssertNil(GameSize.fit.width)
+        XCTAssertFalse(GameSize.follow.resizesGame)
+        XCTAssertTrue(GameSize.fit.resizesGame)
         XCTAssertEqual(GameSize.w1080.width, 1080)
         XCTAssertEqual(GameSize(rawValue: "1200"), .w1200)
     }

@@ -152,11 +152,7 @@ final class ShellController: NSObject, ShellViewDelegate {
         shellView.clearance = clearance
         shellView.artwork = artwork
         if target != nil {
-            if settings.gameSize.width != nil {
-                placeGame(center: nil)
-            } else {
-                syncToGame(force: true)
-            }
+            placeGame(center: nil)
         } else {
             rebuildGeometry(holeSize: CGSize(width: 960, height: 640))
         }
@@ -196,19 +192,31 @@ final class ShellController: NSObject, ShellViewDelegate {
         updateMirror()
     }
 
-    /// Déplace et/ou redimensionne la fenêtre du jeu (taille imposée, position mémorisée, recentrage),
+    /// Déplace et/ou redimensionne la fenêtre du jeu (taille imposée, recentrage, retour dans l'écran),
     /// puis recale la console sur le résultat réel.
     func placeGame(center requestedCenter: CGPoint?) {
         guard let target, let frameAX = AX.frame(target.window) else { return }
         let frame = ScreenGeometry.appKitRect(fromAX: frameAX)
         let c = clearance
         let currentHole = screenRect(forGameFrame: frame)
-        let center = requestedCenter ?? currentHole.center
+        var center = requestedCenter ?? currentHole.center
         let screen = ScreenGeometry.screen(containing: center) ?? NSScreen.main
         let visible = screen?.visibleFrame ?? frame
 
         var holeSize = currentHole.size
-        if let width = settings.gameSize.width {
+        switch settings.gameSize {
+        case .follow:
+            break
+        case .fit:
+            holeSize = fittedHoleSize(in: visible)
+            if requestedCenter == nil {
+                // La console entière est centrée sur l'écran.
+                let geo = artwork.geometry(holeSize: holeSize, clearance: c)
+                center = CGPoint(x: visible.midX + geo.holeRect.midX - geo.canvasSize.width / 2,
+                                 y: visible.midY + geo.holeRect.midY - geo.canvasSize.height / 2)
+            }
+        default:
+            let width = settings.gameSize.width ?? holeSize.width
             holeSize = CGSize(width: width, height: (width / artwork.preferredAspect).rounded())
             // La fenêtre du jeu doit tenir dans l'écran du Mac.
             let maxWidth = visible.width - 2 * c.overlap
@@ -218,8 +226,8 @@ final class ShellController: NSObject, ShellViewDelegate {
                 holeSize = CGSize(width: (holeSize.width * shrink).rounded(), height: (holeSize.height * shrink).rounded())
             }
         }
-        var desired = c.gameWindowFrame(forHole: CGRect(center: center, size: holeSize))
-        desired = clamp(gameFrame: desired, to: visible)
+        let hole = keepOnScreen(hole: CGRect(center: center, size: holeSize), in: visible)
+        let desired = c.gameWindowFrame(forHole: hole)
         if desired.isClose(to: frame, tolerance: 0.5) {
             syncToGame(force: true)
             return
@@ -239,19 +247,56 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
     }
 
-    /// Garde la fenêtre du jeu dans l'écran : le haut sous la barre des menus, le reste visible si possible.
-    private func clamp(gameFrame frame: CGRect, to visible: CGRect) -> CGRect {
-        var result = frame
-        if result.width <= visible.width {
-            result.origin.x = min(max(result.minX, visible.minX), visible.maxX - result.width)
+    /// Plus grand écran de jeu (aux proportions de la coque) pour lequel toute la console tient dans `visible`.
+    private func fittedHoleSize(in visible: CGRect) -> CGSize {
+        let aspect = artwork.preferredAspect
+        var size = CGSize(width: visible.height * aspect, height: visible.height)
+        for _ in 0..<5 {
+            let canvas = artwork.geometry(holeSize: size, clearance: clearance).canvasSize
+            // L'ombre peut déborder un peu de l'écran : on ne compte pas les marges d'ombre.
+            let usedWidth = max(canvas.width - 2 * Self.shadowAllowance, 1)
+            let usedHeight = max(canvas.height - 2 * Self.shadowAllowance, 1)
+            let ratio = min(visible.width / usedWidth, visible.height / usedHeight)
+            size = CGSize(width: size.width * ratio, height: size.height * ratio)
+            if abs(ratio - 1) < 0.002 { break }
         }
-        if result.height <= visible.height {
-            result.origin.y = min(max(result.minY, visible.minY), visible.maxY - result.height)
-        } else {
-            result.origin.y = visible.maxY - result.height
+        return CGSize(width: floor(size.width), height: floor(size.height))
+    }
+
+    /// Marge d'ombre tolérée hors de l'écran.
+    private static let shadowAllowance: CGFloat = 20
+
+    /// Décale l'écran du jeu pour que la console (sinon au moins la fenêtre du jeu) reste dans l'écran du Mac,
+    /// le haut de la fenêtre du jeu toujours sous la barre des menus.
+    private func keepOnScreen(hole: CGRect, in visible: CGRect) -> CGRect {
+        let geo = artwork.geometry(holeSize: hole.size, clearance: clearance)
+        let console = CGRect(x: hole.minX - geo.holeRect.minX, y: hole.minY - geo.holeRect.minY,
+                             width: geo.canvasSize.width, height: geo.canvasSize.height)
+            .insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
+        let game = clearance.gameWindowFrame(forHole: hole)
+        let dx = Self.shift(console.minX, console.maxX, game.minX, game.maxX, visible.minX, visible.maxX)
+        var dy = Self.shift(console.minY, console.maxY, game.minY, game.maxY, visible.minY, visible.maxY)
+        if game.maxY + dy > visible.maxY { dy = visible.maxY - game.maxY }
+        let moved = hole.offsetBy(dx: dx, dy: dy)
+        return CGRect(x: moved.minX.rounded(), y: moved.minY.rounded(), width: moved.width, height: moved.height)
+    }
+
+    /// Décalage sur un axe : la console entière si elle tient, sinon la fenêtre du jeu, sinon rien.
+    private static func shift(_ outerMin: CGFloat, _ outerMax: CGFloat, _ innerMin: CGFloat, _ innerMax: CGFloat,
+                              _ lower: CGFloat, _ upper: CGFloat) -> CGFloat {
+        for (a, b) in [(outerMin, outerMax), (innerMin, innerMax)] where b - a <= upper - lower {
+            if a < lower { return lower - a }
+            if b > upper { return upper - b }
+            return 0
         }
-        result.origin = CGPoint(x: result.minX.rounded(), y: result.minY.rounded())
-        return result
+        return 0
+    }
+
+    /// Vrai si la console dépasse de l'écran du Mac (proposer « Ajuster à l'écran »).
+    var consoleOverflowsScreen: Bool {
+        guard panel.isVisible, let screen = ScreenGeometry.screen(containing: panel.frame.center) else { return false }
+        let console = panel.frame.insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
+        return !screen.visibleFrame.insetBy(dx: -1, dy: -1).contains(console)
     }
 
     /// « Replacer la console » : recentre la console sur l'écran où se trouve la souris.
@@ -308,15 +353,8 @@ final class ShellController: NSObject, ShellViewDelegate {
             observer = GameWindowObserver(target: newTarget) { [weak self] event in
                 self?.handle(event)
             }
-            // Position mémorisée (si elle est sur un écran) et taille choisie.
-            let saved = settings.holeCenter.flatMap { center in
-                NSScreen.screens.contains(where: { $0.frame.contains(center) }) ? center : nil
-            }
-            if saved != nil || settings.gameSize.width != nil {
-                placeGame(center: saved)
-            } else {
-                syncToGame(force: true)
-            }
+            // Taille choisie, et console ramenée dans l'écran si elle dépasse.
+            placeGame(center: nil)
         }
         updateVisibility(forcePlacement: true)
         onStateChange?()
@@ -558,7 +596,7 @@ final class ShellController: NSObject, ShellViewDelegate {
             || snapshot.titleBarManual != previous.titleBarManual || snapshot.overlap != previous.overlap {
             reloadArtwork()
         } else if snapshot.gameSize != previous.gameSize {
-            if snapshot.gameSize.width != nil { placeGame(center: nil) } else { syncToGame(force: true) }
+            placeGame(center: nil)
         }
         updateVisibility(forcePlacement: true)
         updateOrdering()

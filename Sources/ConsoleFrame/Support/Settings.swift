@@ -43,6 +43,8 @@ enum ShellChoice: Equatable {
 enum GameSize: String, CaseIterable {
     /// La console s'adapte à la taille de la fenêtre PokeMMO (rien n'est redimensionné).
     case follow
+    /// La plus grande taille pour laquelle toute la console tient sur l'écran du Mac.
+    case fit
     case w960 = "960"
     case w1080 = "1080"
     case w1200 = "1200"
@@ -51,14 +53,20 @@ enum GameSize: String, CaseIterable {
     /// Largeur imposée à l'écran du jeu, ou nil pour suivre PokeMMO.
     var width: CGFloat? {
         switch self {
-        case .follow: return nil
+        case .follow, .fit: return nil
         default: return CGFloat(Double(rawValue) ?? 0)
         }
     }
 
+    /// Vrai si ConsoleFrame redimensionne la fenêtre du jeu.
+    var resizesGame: Bool { self != .follow }
+
     var displayName: String {
-        guard let width else { return "Suivre la taille de PokeMMO" }
-        return "Largeur \(Int(width)) pt"
+        switch self {
+        case .follow: return "Suivre la taille de PokeMMO"
+        case .fit: return "Ajuster à l'écran du Mac"
+        default: return "Largeur \(Int(width ?? 0)) pt"
+        }
     }
 }
 

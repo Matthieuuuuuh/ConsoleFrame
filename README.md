@@ -67,7 +67,9 @@ La fenêtre de PokeMMO doit rester ouverte sous la coque, car c'est elle qui aff
 
 ### Taille de l'écran
 
-Par défaut, **« Suivre la taille de PokeMMO »** : ConsoleFrame ne touche pas à la taille du jeu. L'interface de PokeMMO n'étant pas prévue pour les petites fenêtres, c'est le réglage conseillé. Pour changer de taille, choisis une largeur dans le menu (960 à 1440 pt) : la fenêtre du jeu est redimensionnée aux proportions de l'écran de la coque.
+Par défaut, **« Suivre la taille de PokeMMO »** : ConsoleFrame ne touche pas à la taille du jeu. L'interface de PokeMMO n'étant pas prévue pour les petites fenêtres, c'est le réglage conseillé.
+
+Si la console dépasse de l'écran (grande fenêtre de jeu sur un portable), choisis **« Ajuster à l'écran du Mac »** : la fenêtre du jeu prend la plus grande taille pour laquelle toute la console tient à l'écran. Tu peux aussi imposer une largeur (960 à 1440 pt). Dans ces deux cas, la fenêtre du jeu est redimensionnée aux proportions de l'écran de la coque.
 
 ### Menu
 
@@ -75,7 +77,7 @@ Par défaut, **« Suivre la taille de PokeMMO »** : ConsoleFrame ne touche pas 
 |---|---|
 | Afficher la console (**⌃⌥⌘C**, partout) | Afficher ou masquer la coque |
 | Mode | Posée sur le bureau, ou flottante au-dessus des apps |
-| Taille de l'écran | Suivre PokeMMO (par défaut) ou une largeur fixe |
+| Taille de l'écran | Suivre PokeMMO (par défaut), ajuster à l'écran du Mac, ou une largeur fixe |
 | Coque | Skins importés (en premier), import, suppression ; coques intégrées de secours |
 | Trouver des skins | Liens vers les galeries de skins de la communauté |
 | Replacer la console | Recentrer la console sur l'écran où se trouve la souris |

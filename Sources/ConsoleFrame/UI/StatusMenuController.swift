@@ -64,13 +64,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             entry.representedObject = size.rawValue
             entry.state = settings.gameSize == size ? .on : .off
             sizeMenu.addItem(entry)
-            if size == .follow { sizeMenu.addItem(.separator()) }
+            if size == .fit { sizeMenu.addItem(.separator()) }
         }
         if let frame = controller.gameFrame {
             sizeMenu.addItem(.separator())
             sizeMenu.addItem(disabled("Fenêtre PokeMMO actuelle : \(Int(frame.width))×\(Int(frame.height)) pt"))
         }
         menu.addItem(submenu("Taille de l'écran", sizeMenu))
+        if controller.consoleOverflowsScreen && settings.gameSize != .fit {
+            menu.addItem(item("⚠︎ La console dépasse de l'écran : l'ajuster", #selector(fitToScreen)))
+        }
 
         // Coque : skins de la communauté d'abord, coques intégrées en secours
         let shellMenu = NSMenu()
@@ -183,6 +186,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func chooseSize(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let size = GameSize(rawValue: raw) else { return }
         settings.gameSize = size
+    }
+
+    @objc private func fitToScreen() {
+        settings.gameSize = .fit
     }
 
     @objc private func openSkinSource(_ sender: NSMenuItem) {
