@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+# La clé fournie au workflow ne peut que lire le dépôt.
+permissions:
+  contents: read
+
 # Un nouveau push sur la même branche annule le build précédent (économise les minutes).
 concurrency:
   group: build-${{ github.ref }}
