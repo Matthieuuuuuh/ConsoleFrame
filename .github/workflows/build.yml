@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build (build.sh)
+        run: ./build.sh
+
+      - name: Tests
+        run: swift test
+
+      - name: Zip
+        run: |
+          cd dist
+          ditto -c -k --keepParent ConsoleFrame.app ConsoleFrame.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConsoleFrame
+          path: dist/ConsoleFrame.zip
+          retention-days: 30
