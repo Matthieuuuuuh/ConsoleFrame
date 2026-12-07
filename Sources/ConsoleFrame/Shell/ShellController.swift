@@ -194,8 +194,7 @@ final class ShellController: NSObject, ShellViewDelegate {
             } else if let better = GameWindowLocator.locate(named: settings.targetAppName),
                       better.pid == current.pid,
                       !CFEqual(better.window, current.window),
-                      (AX.frame(better.window)?.width ?? 0) * (AX.frame(better.window)?.height ?? 0)
-                        > (AX.frame(current.window)?.width ?? 0) * (AX.frame(current.window)?.height ?? 0) * 1.5 {
+                      Self.area(of: better.window) > Self.area(of: current.window) * 1.5 {
                 // Ex. : un lanceur ou une fenêtre de connexion remplacée par la fenêtre de jeu.
                 setTarget(better)
             }
@@ -204,6 +203,11 @@ final class ShellController: NSObject, ShellViewDelegate {
         if let found = GameWindowLocator.locate(named: settings.targetAppName) {
             setTarget(found)
         }
+    }
+
+    private static func area(of window: AXUIElement) -> CGFloat {
+        guard let frame = AX.frame(window) else { return 0 }
+        return frame.width * frame.height
     }
 
     private func setTarget(_ newTarget: GameTarget?) {
