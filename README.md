@@ -87,3 +87,7 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 - Swift Package (`Package.swift`), sans projet Xcode. Compiler : `swift build`. Tests : `swift test`.
 - `./build.sh` : compile en release, assemble `dist/ConsoleFrame.app` (LSUIElement), puis la signe.
 - Un workflow GitHub Actions compile chaque push sur macOS et publie `ConsoleFrame.zip`.
+
+## Licence
+
+Code sous licence MIT (voir [LICENSE](LICENSE)). ConsoleFrame n'est pas affilié à PokeMMO ni à Nintendo et ne contient aucun de leurs éléments ; les skins Delta importés restent la propriété de leurs auteurs.
