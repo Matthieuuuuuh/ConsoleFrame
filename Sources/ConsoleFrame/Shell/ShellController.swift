@@ -569,7 +569,7 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     @objc private func screensChanged(_ note: Notification) {
-        syncToGame(force: true)
+        placeGame(center: nil)
     }
 
     @objc private func defaultsChanged(_ note: Notification) {

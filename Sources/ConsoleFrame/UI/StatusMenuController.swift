@@ -22,12 +22,27 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.autoenablesItems = false
         statusItem.menu = menu
+        controller.onStateChange = { [weak self] in self?.refreshIcon() }
+        refreshIcon()
+    }
+
+    /// Icône de manette, ou triangle d'alerte quand une autorisation manque.
+    func refreshIcon() {
+        guard let button = statusItem.button else { return }
+        let missingAccess = !AccessibilityPermission.isTrusted
+            || (settings.windowMode == .floating && !GameMirror.hasPermission)
+        let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ConsoleFrame")
+        image?.isTemplate = true
+        button.image = image
+        button.toolTip = missingAccess ? "ConsoleFrame : autorisation manquante (ouvre le menu)" : "ConsoleFrame"
     }
 
     // MARK: - Construction du menu (à chaque ouverture, pour refléter l'état)
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        refreshIcon()
 
         menu.addItem(disabled(statusLine()))
         if !AccessibilityPermission.isTrusted {

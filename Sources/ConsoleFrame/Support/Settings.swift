@@ -113,7 +113,7 @@ final class AppSettings {
 
     private init() {
         defaults.register(defaults: [
-            SettingsKey.gameSize: GameSize.follow.rawValue,
+            SettingsKey.gameSize: GameSize.fit.rawValue,
             SettingsKey.windowMode: WindowMode.desktop.rawValue,
             SettingsKey.shellChoice: ShellChoice.builtin(.violet).storage,
             SettingsKey.titleBarAuto: true,

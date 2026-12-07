@@ -102,9 +102,22 @@ echo "==> Signature (${SIGN_IDENTITY})"
 codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" --timestamp=none "$APP"
 codesign --verify --verbose=2 "$APP"
 
+# Signature ad hoc : macOS voit chaque build comme une nouvelle app et l'ancienne autorisation
+# d'accessibilité reste affichée comme active sans fonctionner. On l'efface pour repartir proprement.
+if [ "$SIGN_IDENTITY" = "-" ]; then
+    tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
+    tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
+    RESET_NOTE=1
+fi
+
 # Fait connaître l'app (et le type .deltaskin) au Finder.
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 [ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
 
 echo "==> Terminé : $(pwd)/${APP}"
 echo "    Version ${VERSION} (build ${BUILD_NUMBER}, commit ${GIT_COMMIT})"
+if [ "${RESET_NOTE:-0}" = "1" ]; then
+    echo ""
+    echo "    Autorisations remises à zéro (build signé ad hoc)."
+    echo "    Au lancement, réactive ConsoleFrame dans Réglages Système › Confidentialité et sécurité › Accessibilité."
+fi

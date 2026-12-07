@@ -33,10 +33,9 @@ L'app est signée « ad hoc », sans certificat Apple. Si macOS refuse de l'ouvr
 
 Au premier lancement, macOS demande l'autorisation d'**Accessibilité**. Elle sert uniquement à déplacer et redimensionner la fenêtre de PokeMMO. Active **ConsoleFrame** dans **Réglages Système → Confidentialité et sécurité → Accessibilité**. Inutile de relancer l'app : elle démarre toute seule dès que l'autorisation est accordée.
 
-**Après chaque recompilation**, macOS peut considérer l'app comme nouvelle, et l'autorisation saute (le menu affiche « ⚠︎ Autorisation d'accessibilité requise »). Dans ce cas :
+**Après chaque recompilation**, macOS considère l'app comme nouvelle et l'ancienne autorisation ne fonctionne plus. `./build.sh` l'efface donc automatiquement : au lancement suivant, réactive simplement ConsoleFrame dans la liste Accessibilité. Tant que l'autorisation manque, l'icône de la barre des menus est un **triangle d'alerte** et la console reste cachée.
 
-1. dans la liste Accessibilité, sélectionne ConsoleFrame et supprime-la avec le bouton **–** ;
-2. relance l'app et accorde de nouveau l'autorisation.
+Si l'icône reste un triangle alors que ConsoleFrame est cochée : sélectionne-la, supprime-la avec le bouton **–**, puis relance l'app.
 
 Pour éviter de recommencer à chaque fois (facultatif) : crée un certificat auto-signé de type « Signature de code » dans **Trousseau d'accès → Assistant de certification**, nommé par exemple `ConsoleFrame Dev`. Compile ensuite avec `CODESIGN_IDENTITY="ConsoleFrame Dev" ./build.sh`.
 
@@ -67,9 +66,9 @@ La fenêtre de PokeMMO doit rester ouverte sous la coque, car c'est elle qui aff
 
 ### Taille de l'écran
 
-Par défaut, **« Suivre la taille de PokeMMO »** : ConsoleFrame ne touche pas à la taille du jeu. L'interface de PokeMMO n'étant pas prévue pour les petites fenêtres, c'est le réglage conseillé.
+Par défaut, **« Ajuster à l'écran du Mac »** : la fenêtre du jeu prend la plus grande taille pour laquelle **toute la console (coque ou skin) tient à l'écran**, aux proportions de l'écran de la coque. Plus un skin a de boutons sur les côtés, plus l'écran du jeu est petit : un skin iPad laisse en général plus de place au jeu qu'un skin iPhone.
 
-Si la console dépasse de l'écran (grande fenêtre de jeu sur un portable), choisis **« Ajuster à l'écran du Mac »** : la fenêtre du jeu prend la plus grande taille pour laquelle toute la console tient à l'écran. Tu peux aussi imposer une largeur (960 à 1440 pt). Dans ces deux cas, la fenêtre du jeu est redimensionnée aux proportions de l'écran de la coque.
+Autres choix : **« Suivre la taille de PokeMMO »** (ConsoleFrame ne touche pas à la taille du jeu, mais la coque peut alors sortir de l'écran) ou une largeur fixe (960 à 1440 pt).
 
 ### Menu
 
@@ -77,7 +76,7 @@ Si la console dépasse de l'écran (grande fenêtre de jeu sur un portable), cho
 |---|---|
 | Afficher la console (**⌃⌥⌘C**, partout) | Afficher ou masquer la coque |
 | Mode | Posée sur le bureau, ou flottante au-dessus des apps |
-| Taille de l'écran | Suivre PokeMMO (par défaut), ajuster à l'écran du Mac, ou une largeur fixe |
+| Taille de l'écran | Ajuster à l'écran du Mac (par défaut), suivre PokeMMO, ou une largeur fixe |
 | Coque | Skins importés (en premier), import, suppression ; coques intégrées de secours |
 | Trouver des skins | Liens vers les galeries de skins de la communauté |
 | Replacer la console | Recentrer la console sur l'écran où se trouve la souris |
