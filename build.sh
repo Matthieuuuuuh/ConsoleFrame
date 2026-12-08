@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="ConsoleFrame"
 BUNDLE_ID="local.consoleframe.ConsoleFrame"
-VERSION="0.5.0"
+VERSION="0.6.0"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
@@ -120,10 +120,28 @@ fi
 
 # Fait connaître l'app (et le type .deltaskin) au Finder.
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+touch "$APP"
 [ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
+
+if [ -s "$APP/Contents/Resources/AppIcon.icns" ]; then ICON_NOTE="OK"; else ICON_NOTE="ABSENTE (iconutil a échoué)"; fi
+
+# Une copie déjà installée dans /Applications est remplacée par cette version : sinon Spotlight,
+# le Launchpad et « Ouvrir au démarrage » continueraient de lancer l'ancienne (sans icône, par exemple).
+INSTALLED="/Applications/${APP_NAME}.app"
+if [ -d "$INSTALLED" ]; then
+    if rm -rf "$INSTALLED" && ditto "$APP" "$INSTALLED"; then
+        touch "$INSTALLED"
+        [ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$INSTALLED" >/dev/null 2>&1 || true
+        INSTALLED_NOTE="mise à jour (${INSTALLED})"
+    else
+        INSTALLED_NOTE="ÉCHEC de la mise à jour de ${INSTALLED} : remplace-la à la main"
+    fi
+fi
 
 echo "==> Terminé : $(pwd)/${APP}"
 echo "    Version ${VERSION} (build ${BUILD_NUMBER}, commit ${GIT_COMMIT})"
+echo "    Icône : ${ICON_NOTE}"
+[ -n "${INSTALLED_NOTE:-}" ] && echo "    Copie dans Applications : ${INSTALLED_NOTE}"
 if [ "${RESET_NOTE:-0}" = "1" ]; then
     echo ""
     echo "    Autorisations remises à zéro (build signé ad hoc)."

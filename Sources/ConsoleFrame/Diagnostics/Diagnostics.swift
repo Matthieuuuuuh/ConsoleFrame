@@ -23,6 +23,16 @@ enum Diagnostics {
         add("Architecture : x86_64")
         #endif
         add("Chemin de l'app : \(bundle.bundlePath)")
+        let iconPath = bundle.bundleURL.appendingPathComponent("Contents/Resources/AppIcon.icns").path
+        let iconBytes = (try? FileManager.default.attributesOfItem(atPath: iconPath))?[.size] as? Int
+        add("Icône de l'app : \(iconBytes.map { "présente (\($0 / 1024) Ko)" } ?? "ABSENTE")")
+        let installed = "/Applications/ConsoleFrame.app"
+        if FileManager.default.fileExists(atPath: installed) {
+            let installedVersion = Bundle(path: installed)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+            add("Copie dans /Applications : version \(installedVersion)\(installed == bundle.bundlePath ? " (c'est celle-ci)" : "")")
+        } else {
+            add("Copie dans /Applications : aucune")
+        }
         add("Autorisation d'accessibilité : \(AccessibilityPermission.isTrusted ? "ACCORDÉE" : "REFUSÉE")")
         add("Ouvrir au démarrage : \(loginItemStatus())")
 

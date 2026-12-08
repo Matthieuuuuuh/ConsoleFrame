@@ -56,6 +56,12 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     /// Appelé quand l'état change (pour rafraîchir l'icône du menu).
     var onStateChange: (() -> Void)?
 
+    /// Cadre de l'icône de ConsoleFrame dans la barre des menus (la console descend juste en dessous).
+    var menuBarItemFrame: (() -> CGRect?)?
+
+    /// Icône de l'app PokeMMO installée (affichée dans la barre des menus et sur l'onglet).
+    private(set) var gameIcon: NSImage?
+
     init(settings: AppSettings = .shared) {
         self.settings = settings
         panel = ShellPanel(shellFrame: NSRect(x: 0, y: 0, width: 400, height: 300))
@@ -244,7 +250,7 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
 
     /// Écran de travail : celui de la console (ou de l'onglet en mode rangé).
     private var consoleScreen: NSScreen? {
-        if isDrawerMode { return tabScreen }
+        if isDrawerMode { return drawerScreen }
         return ScreenGeometry.screen(containing: panel.frame.center) ?? miniScreen
     }
 
@@ -362,17 +368,17 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
         return (area * canvasAspect).squareRoot().rounded()
     }
 
-    /// Largeur par défaut de la console ouverte depuis le haut : l'écran du jeu fait environ 80 % de la vraie
-    /// fenêtre (interface lisible), dans la limite de l'écran du Mac.
+    /// Largeur par défaut de la console ouverte depuis le haut : l'écran du jeu fait environ 65 % de la vraie
+    /// fenêtre (texte lisible), et la console au plus 70 % de la largeur de l'écran du Mac.
     private func defaultDrawerWidth(for screen: NSScreen?) -> CGFloat {
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1728, height: 1080)
         let realWidth = gameFrame.map { screenRect(forGameFrame: $0).width } ?? (settings.gameSize.width ?? 960)
         let aspect = max(artwork.preferredAspect, 0.1)
-        let holeWidth = max(realWidth, 200) * 0.8
+        let holeWidth = max(realWidth, 200) * 0.65
         let canvas = artwork.geometry(holeSize: CGSize(width: holeWidth, height: holeWidth / aspect),
                                       clearance: drawingClearance).canvasSize
         guard canvas.width > 1, canvas.height > 1 else { return visible.width * 0.6 }
-        let maxWidth = visible.width * 0.96 + 2 * Self.shadowAllowance
+        let maxWidth = visible.width * 0.7 + 2 * Self.shadowAllowance
         let maxHeight = visible.height - 24 + 2 * Self.shadowAllowance
         let k = min(1, maxWidth / canvas.width, maxHeight / canvas.height)
         return (canvas.width * k).rounded()
@@ -401,7 +407,7 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     /// Place la console (taille et position mémorisées, coin inférieur droit par défaut ;
     /// en mode rangé, accrochée sous l'onglet du haut de l'écran).
     private func layoutConsole(force: Bool = false) {
-        let screen = isDrawerMode ? tabScreen : miniScreen
+        let screen = isDrawerMode ? drawerScreen : miniScreen
         let width = consoleWidth(for: screen)
         let holeSize = artwork.holeSize(forCanvasWidth: width, clearance: drawingClearance)
         if force || abs(geometry.holeRect.width - holeSize.width) > 0.5 || abs(geometry.holeRect.height - holeSize.height) > 0.5 {
@@ -430,10 +436,10 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     /// La marge d'ombre du haut de la console passe sous la barre des menus.
     private static let drawerTopOverlap: CGFloat = 14
 
-    /// Cadre de la console ouverte : accrochée sous la barre des menus, centrée sous l'onglet.
+    /// Cadre de la console ouverte : accrochée sous la barre des menus, centrée sous l'icône (ou l'onglet).
     private func drawerFrame(canvas: CGSize, screen: NSScreen?) -> CGRect {
         let visible = screen?.visibleFrame ?? CGRect(origin: .zero, size: canvas)
-        let centerX = tab.isVisible ? tab.centerX : tabCenterX(on: screen)
+        let centerX = drawerAnchorX(on: screen)
         var x = centerX - canvas.width / 2
         x += Self.shift(x + Self.shadowAllowance, x + canvas.width - Self.shadowAllowance, visible.minX, visible.maxX)
         let y = visible.maxY + Self.drawerTopOverlap - canvas.height
@@ -457,6 +463,41 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     func resetConsoleSize() {
         if isDrawerMode { settings.drawerWidth = 0 } else { settings.miniWidth = 0 }
         layoutConsole(force: true)
+    }
+
+    /// Tailles proposées dans le menu : part de la largeur de l'écran occupée par la console.
+    static let drawerSizePresets: [(name: String, fraction: CGFloat)] = [
+        ("Petite (la moitié de l'écran)", 0.5),
+        ("Moyenne (les deux tiers)", 0.65),
+        ("Grande (presque tout l'écran)", 0.85),
+    ]
+
+    func setDrawerSize(fraction: CGFloat) {
+        let visible = drawerScreen?.visibleFrame.width ?? 1728
+        settings.drawerWidth = (visible * fraction + 2 * Self.shadowAllowance).rounded()
+        layoutConsole(force: true)
+    }
+
+    /// Part de l'écran occupée par la console ouverte (pour cocher la taille dans le menu).
+    var drawerSizeFraction: CGFloat? {
+        guard settings.drawerWidth > 0, let visible = drawerScreen?.visibleFrame.width, visible > 0 else { return nil }
+        return (settings.drawerWidth - 2 * Self.shadowAllowance) / visible
+    }
+
+    // MARK: - Point d'ancrage de la console rangée
+
+    /// Écran d'où descend la console : celui de l'onglet s'il est affiché, sinon celui de l'icône de la barre des menus.
+    private var drawerScreen: NSScreen? {
+        if settings.showTab { return tabScreen }
+        if let frame = menuBarItemFrame?(), frame.width > 0 { return ScreenGeometry.screen(containing: frame.center) }
+        return tabScreen
+    }
+
+    /// Position horizontale d'où descend la console.
+    private func drawerAnchorX(on screen: NSScreen?) -> CGFloat {
+        if settings.showTab { return tab.isVisible ? tab.centerX : tabCenterX(on: screen) }
+        if let frame = menuBarItemFrame?(), frame.width > 0 { return frame.midX }
+        return tabCenterX(on: screen)
     }
 
     // MARK: - Onglet du haut de l'écran et console qui s'ouvre
@@ -492,7 +533,7 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     /// Onglet visible en mode rangé : jeu prêt, ou pas encore lancé (un clic le lance).
     private func updateTab(hiddenReason reason: String?) {
         let notRunning = reason == Self.notFoundReason || reason == Self.closedReason
-        let show = isDrawerMode && settings.shellVisible && AccessibilityPermission.isTrusted
+        let show = isDrawerMode && settings.showTab && settings.shellVisible && AccessibilityPermission.isTrusted
             && (reason == nil || notRunning)
         if show {
             tab.isAvailable = reason == nil
@@ -508,8 +549,13 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
         var url: URL?
         if let bundleURL = target?.app.bundleURL, bundleURL.pathExtension == "app" { url = bundleURL }
         if url == nil { url = Self.gameAppURL(named: settings.targetAppName) }
-        tab.icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        gameIcon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        tab.icon = gameIcon
+        onStateChange?()
     }
+
+    /// Le jeu n'est pas ouvert mais son app est dans Applications : on peut le lancer.
+    var canLaunchGame: Bool { target == nil && Self.gameAppURL(named: settings.targetAppName) != nil }
 
     /// Emplacement de l'app du jeu (dossier Applications).
     static func gameAppURL(named name: String) -> URL? {
@@ -518,7 +564,7 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     }
 
     /// Ouvre l'app du jeu (comme un clic sur son icône dans le Dock).
-    private func launchGame() {
+    func launchGame() {
         guard let url = Self.gameAppURL(named: settings.targetAppName) else {
             Log.warn("\(settings.targetAppName).app introuvable dans Applications : lance le jeu toi-même")
             NSSound.beep()
@@ -666,7 +712,7 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
 
     /// Position de départ / d'arrivée de l'animation : juste au-dessus du haut de l'écran.
     private func drawerHiddenFrame(for frame: CGRect) -> CGRect {
-        let top = (tabScreen?.frame.maxY ?? frame.maxY)
+        let top = (drawerScreen?.frame.maxY ?? frame.maxY)
         return CGRect(x: frame.minX, y: top + 2, width: frame.width, height: frame.height)
     }
 
@@ -708,7 +754,8 @@ final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     /// État de la console rangée, pour le diagnostic.
     var drawerDescription: String {
         guard isDrawerMode else { return "mode non utilisé" }
-        let tabState = tab.isVisible ? "onglet visible \(tab.frame.shortDescription)" : "onglet caché"
+        let tabState = tab.isVisible ? "onglet visible \(tab.frame.shortDescription)"
+            : "onglet \(settings.showTab ? "caché" : "désactivé"), icône de la barre des menus \(menuBarItemFrame?()?.shortDescription ?? "?")"
         return "\(drawerOpen ? "ouverte" : "fermée"), \(tabState), largeur \(settings.drawerWidth > 0 ? "\(settings.drawerWidth) pt" : "auto")"
     }
 

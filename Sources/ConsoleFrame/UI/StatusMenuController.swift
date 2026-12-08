@@ -18,23 +18,62 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             image?.isTemplate = true
             button.image = image
             button.toolTip = "ConsoleFrame"
+            // Clic gauche : ouvrir / refermer la console (mode rangé) ; clic droit : le menu.
+            button.target = self
+            button.action = #selector(statusItemClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         menu.delegate = self
         menu.autoenablesItems = false
-        statusItem.menu = menu
         controller.onStateChange = { [weak self] in self?.refreshIcon() }
+        controller.menuBarItemFrame = { [weak self] in self?.statusItem.button?.window?.frame }
         refreshIcon()
     }
 
-    /// Icône de manette, ou triangle d'alerte quand une autorisation manque.
+    /// Mode rangé, jeu prêt : un clic gauche sur l'icône ouvre ou referme la console.
+    private var clickOpensConsole: Bool {
+        controller.isDrawerMode && settings.shellVisible && controller.gameAvailable
+            && AccessibilityPermission.isTrusted && !controller.needsMirrorPermission
+    }
+
+    @objc private func statusItemClicked(_ sender: Any?) {
+        let event = NSApp.currentEvent
+        let rightClick = event?.type == .rightMouseUp || event?.type == .rightMouseDown
+        let modifiers = event?.modifierFlags ?? []
+        if clickOpensConsole && !rightClick && !modifiers.contains(.control) && !modifiers.contains(.option) {
+            controller.toggleDrawer()
+        } else {
+            showMenu()
+        }
+    }
+
+    private func showMenu() {
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
+    }
+
+    /// Icône de PokeMMO en mode rangé (manette sinon), ou triangle d'alerte quand une autorisation manque.
     func refreshIcon() {
         guard let button = statusItem.button else { return }
         let missingAccess = !AccessibilityPermission.isTrusted || controller.needsMirrorPermission
-        let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ConsoleFrame")
-        image?.isTemplate = true
-        button.image = image
-        button.toolTip = missingAccess ? "ConsoleFrame : autorisation manquante (ouvre le menu)" : "ConsoleFrame"
+        if !missingAccess, controller.isDrawerMode, settings.shellVisible, let icon = controller.gameIcon {
+            let size = NSSize(width: 18, height: 18)
+            button.image = NSImage(size: size, flipped: false) { rect in
+                icon.draw(in: rect)
+                return true
+            }
+            button.toolTip = clickOpensConsole
+                ? "PokeMMO : clic pour ouvrir / refermer la console (⌃⌥⌘C) · clic droit : menu"
+                : "ConsoleFrame : clic pour le menu"
+        } else {
+            let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ConsoleFrame")
+            image?.isTemplate = true
+            button.image = image
+            button.toolTip = missingAccess ? "ConsoleFrame : autorisation manquante (ouvre le menu)" : "ConsoleFrame"
+        }
+        button.highlight(controller.drawerOpen)
     }
 
     // MARK: - Construction du menu (à chaque ouverture, pour refléter l'état)
@@ -59,9 +98,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             open.keyEquivalentModifierMask = [.control, .option, .command]
             open.isEnabled = controller.gameAvailable || !settings.shellVisible
             menu.addItem(open)
-            let tabItem = item("Onglet en haut de l'écran", #selector(toggleShell))
-            tabItem.state = settings.shellVisible ? .on : .off
-            menu.addItem(tabItem)
+            if controller.canLaunchGame {
+                menu.addItem(item("Lancer \(settings.targetAppName)", #selector(launchGame)))
+            }
         } else {
             let toggle = item("Afficher la console", #selector(toggleShell))
             toggle.state = settings.shellVisible ? .on : .off
@@ -77,12 +116,36 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         peek.isEnabled = controller.gameAvailable
         menu.addItem(peek)
         if drawerMode {
-            menu.addItem(disabled("Clic sur l'onglet : ouvrir · clic à côté de la console : refermer"))
+            menu.addItem(disabled("Clic sur l'icône PokeMMO de la barre des menus : ouvrir / refermer"))
+            menu.addItem(disabled("Clic à côté de la console : elle se referme · clic droit sur l'icône : ce menu"))
         }
         menu.addItem(disabled("Double-clic sur la console : montrer / ranger la vraie fenêtre"))
-        menu.addItem(disabled("Taille : tire un coin de la console ou pince le trackpad dessus"))
-        menu.addItem(item(drawerMode ? "Taille par défaut (lisible)" : "Taille par défaut (1/8 de l'écran)",
-                          #selector(resetConsoleSize)))
+        if drawerMode {
+            let consoleSizeMenu = NSMenu()
+            let fraction = controller.drawerSizeFraction
+            let auto = item("Automatique (texte lisible)", #selector(resetConsoleSize))
+            auto.state = fraction == nil ? .on : .off
+            consoleSizeMenu.addItem(auto)
+            for (index, preset) in ShellController.drawerSizePresets.enumerated() {
+                let entry = item(preset.name, #selector(chooseDrawerSize(_:)))
+                entry.tag = index
+                if let fraction, abs(fraction - preset.fraction) < 0.02 { entry.state = .on }
+                consoleSizeMenu.addItem(entry)
+            }
+            consoleSizeMenu.addItem(.separator())
+            consoleSizeMenu.addItem(disabled("Ou tire un coin de la console, ou pince le trackpad dessus."))
+            consoleSizeMenu.addItem(disabled("Texte trop petit ? Baisse la « Résolution du jeu » (880 ou 800 pt)."))
+            menu.addItem(submenu("Taille de la console", consoleSizeMenu))
+            let tabItem = item("Onglet sous la barre des menus", #selector(toggleTab))
+            tabItem.state = settings.showTab ? .on : .off
+            menu.addItem(tabItem)
+            let pause = item("Pause : rendre la fenêtre du jeu", #selector(toggleShell))
+            pause.state = settings.shellVisible ? .off : .on
+            menu.addItem(pause)
+        } else {
+            menu.addItem(disabled("Taille : tire un coin de la console ou pince le trackpad dessus"))
+            menu.addItem(item("Taille par défaut (1/8 de l'écran)", #selector(resetConsoleSize)))
+        }
         menu.addItem(.separator())
 
         // Mode de fenêtre
@@ -114,7 +177,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         sizeMenu.addItem(.separator())
         sizeMenu.addItem(disabled("Taille de la vraie fenêtre de PokeMMO, copiée dans la console."))
-        sizeMenu.addItem(disabled("Plus elle est petite, plus l'interface du jeu paraît grande."))
+        sizeMenu.addItem(disabled("Plus elle est petite, plus le texte du jeu est gros dans la console"))
+        sizeMenu.addItem(disabled("(sous 800 pt, PokeMMO coupe son interface)."))
         menu.addItem(submenu("Résolution du jeu", sizeMenu))
 
         // Coque : skins de la communauté d'abord, coques intégrées en secours
@@ -158,7 +222,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         findMenu.addItem(disabled("ou glisse-le sur la console."))
         menu.addItem(submenu("Trouver des skins", findMenu))
 
-        menu.addItem(item(drawerMode ? "Remettre l'onglet au milieu" : "Replacer la console", #selector(recenter)))
+        if !drawerMode {
+            menu.addItem(item("Replacer la console", #selector(recenter)))
+        } else if settings.showTab {
+            menu.addItem(item("Remettre l'onglet au milieu", #selector(recenter)))
+        }
         menu.addItem(.separator())
 
         let prefs = item("Préférences…", #selector(showPreferences))
@@ -182,7 +250,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         guard let target = controller.target else { return "\(settings.targetAppName) : introuvable" }
         let name = target.app.localizedName ?? settings.targetAppName
         if controller.isDrawerMode && controller.gameAvailable {
-            return "\(name) : " + (controller.drawerOpen ? "console ouverte" : "rangé en haut de l'écran")
+            return "\(name) : " + (controller.drawerOpen ? "console ouverte" : "prêt (clic sur l'icône pour jouer)")
         }
         if controller.panelIsVisible { return "\(name) : dans la console" }
         return "\(name) : détecté — console masquée (\(controller.lastHiddenReason))"
@@ -239,6 +307,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func hotKeyToggle() {
         controller.hotKeyToggle()
+    }
+
+    @objc private func launchGame() {
+        controller.launchGame()
+    }
+
+    @objc private func toggleTab() {
+        settings.showTab.toggle()
+    }
+
+    @objc private func chooseDrawerSize(_ sender: NSMenuItem) {
+        let presets = ShellController.drawerSizePresets
+        guard presets.indices.contains(sender.tag) else { return }
+        controller.setDrawerSize(fraction: presets[sender.tag].fraction)
     }
 
     @objc private func resetConsoleSize() {

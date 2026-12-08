@@ -40,12 +40,14 @@ enum ShellChoice: Equatable {
 }
 
 /// Résolution de la vraie fenêtre du jeu (largeur de sa partie utile). Plus elle est petite, plus l'interface
-/// de PokeMMO paraît grande dans la mini console ; trop petite (720 pt), PokeMMO coupe son interface.
+/// de PokeMMO paraît grande dans la console ; trop petite (720 pt), PokeMMO coupe son interface.
 enum GameSize: String, CaseIterable {
     /// La fenêtre de PokeMMO garde sa taille (rien n'est redimensionné).
     case follow
     /// La plus grande fenêtre qui tient sur l'écran du Mac.
     case fit
+    case w800 = "800"
+    case w880 = "880"
     case w960 = "960"
     case w1080 = "1080"
     case w1200 = "1200"
@@ -65,9 +67,11 @@ enum GameSize: String, CaseIterable {
     var displayName: String {
         switch self {
         case .follow: return "Garder la taille actuelle de PokeMMO"
-        case .fit: return "La plus grande possible (interface plus petite)"
-        case .w960: return "960 pt (conseillé : interface plus lisible)"
-        default: return "\(Int(width ?? 0)) pt"
+        case .fit: return "La plus grande possible (texte le plus petit)"
+        case .w800: return "800 pt (texte plus gros, interface du jeu serrée)"
+        case .w880: return "880 pt (texte un peu plus gros)"
+        case .w960: return "960 pt (conseillé)"
+        default: return "\(Int(width ?? 0)) pt (texte plus petit)"
         }
     }
 }
@@ -98,6 +102,7 @@ enum SettingsKey {
     static let miniCenterY = "miniConsoleCenterY"
     static let drawerWidth = "drawerConsoleWidth"
     static let tabCenterX = "drawerTabCenterX"
+    static let showTab = "drawerTabVisible"
     static let settingsVersion = "settingsVersion"
     static let windowMode = "windowMode"
     static let shellChoice = "shellChoice"
@@ -125,6 +130,7 @@ final class AppSettings {
             SettingsKey.windowMode: WindowMode.drawer.rawValue,
             SettingsKey.miniWidth: 0.0,
             SettingsKey.drawerWidth: 0.0,
+            SettingsKey.showTab: false,
             SettingsKey.shellChoice: ShellChoice.builtin(.violet).storage,
             SettingsKey.titleBarAuto: true,
             SettingsKey.titleBarHeight: SettingsDefault.titleBarHeight,
@@ -189,6 +195,13 @@ final class AppSettings {
         }
     }
 
+    /// Onglet sous la barre des menus (en plus de l'icône de la barre des menus). Désactivé par défaut :
+    /// sous l'encoche, il gênait les apps de type « Dynamic Island ».
+    var showTab: Bool {
+        get { defaults.bool(forKey: SettingsKey.showTab) }
+        set { defaults.set(newValue, forKey: SettingsKey.showTab) }
+    }
+
     var windowMode: WindowMode {
         get { WindowMode(rawValue: defaults.string(forKey: SettingsKey.windowMode) ?? "") ?? .drawer }
         set { defaults.set(newValue.rawValue, forKey: SettingsKey.windowMode) }
@@ -246,6 +259,7 @@ final class AppSettings {
         var overlap: CGFloat
         var shellVisible: Bool
         var targetAppName: String
+        var showTab: Bool
     }
 
     var snapshot: Snapshot {
@@ -256,6 +270,7 @@ final class AppSettings {
                  titleBarManual: titleBarManual,
                  overlap: overlap,
                  shellVisible: shellVisible,
-                 targetAppName: targetAppName)
+                 targetAppName: targetAppName,
+                 showTab: showTab)
     }
 }
