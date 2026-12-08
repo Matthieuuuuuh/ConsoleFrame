@@ -14,10 +14,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         self.controller = controller
         super.init()
         if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "ConsoleFrame")
+            let image = NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "PokéPad")
             image?.isTemplate = true
             button.image = image
-            button.toolTip = "ConsoleFrame"
+            button.toolTip = "PokéPad"
             // Clic gauche : ouvrir / refermer la console (mode rangé) ; clic droit : le menu.
             button.target = self
             button.action = #selector(statusItemClicked(_:))
@@ -40,9 +40,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let event = NSApp.currentEvent
         let rightClick = event?.type == .rightMouseUp || event?.type == .rightMouseDown
         let modifiers = event?.modifierFlags ?? []
-        if clickOpensConsole && !rightClick && !modifiers.contains(.control) && !modifiers.contains(.option) {
-            controller.toggleDrawer()
+        let plainClick = !rightClick && !modifiers.contains(.control) && !modifiers.contains(.option)
+        if plainClick && controller.drawerOpen {
+            // Console ouverte : un clic la referme toujours, quel que soit l'état du jeu.
+            Log.info("Clic sur l'icône : fermeture")
+            controller.closeDrawer(restoreFocus: true)
+        } else if plainClick && clickOpensConsole {
+            Log.info("Clic sur l'icône : ouverture")
+            controller.openDrawer()
         } else {
+            if plainClick {
+                Log.info("Clic sur l'icône : menu (jeu prêt \(controller.gameAvailable), autorisations \(AccessibilityPermission.isTrusted && !controller.needsMirrorPermission))")
+            }
             showMenu()
         }
     }
@@ -65,13 +74,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             }
             button.toolTip = clickOpensConsole
                 ? "PokeMMO : clic pour ouvrir / refermer la console · clic droit : menu"
-                : "ConsoleFrame : clic pour le menu"
+                : "PokéPad : clic pour le menu"
         } else {
             let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
-            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ConsoleFrame")
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "PokéPad")
             image?.isTemplate = true
             button.image = image
-            button.toolTip = missingAccess ? "ConsoleFrame : autorisation manquante (ouvre le menu)" : "ConsoleFrame"
+            button.toolTip = missingAccess ? "PokéPad : autorisation manquante (ouvre le menu)" : "PokéPad"
         }
         button.highlight(controller.drawerOpen)
     }
@@ -234,7 +243,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(login)
 
         menu.addItem(.separator())
-        let quit = item("Quitter ConsoleFrame", #selector(quit))
+        let quit = item("Quitter PokéPad", #selector(quit))
         quit.keyEquivalent = "q"
         menu.addItem(quit)
     }
@@ -382,7 +391,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             Log.error("Ouverture au démarrage : \(error.localizedDescription)")
             let alert = NSAlert()
             alert.messageText = "Impossible de modifier l'ouverture au démarrage"
-            alert.informativeText = error.localizedDescription + "\n\nAstuce : place ConsoleFrame.app dans le dossier Applications."
+            alert.informativeText = error.localizedDescription + "\n\nAstuce : place PokéPad dans le dossier Applications."
             NSApp.activate()
             alert.runModal()
         }

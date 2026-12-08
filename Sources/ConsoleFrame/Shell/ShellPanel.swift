@@ -41,7 +41,7 @@ final class ShellPanel: NSPanel {
         isReleasedWhenClosed = false
         animationBehavior = .none
         collectionBehavior = [.moveToActiveSpace, .ignoresCycle]
-        title = "ConsoleFrame"
+        title = "PokéPad"
     }
 
     override var canBecomeKey: Bool { false }
@@ -144,6 +144,7 @@ final class ShellView: NSView {
     private let stageLayer = CALayer()
     private var snapshotLayer: CALayer?
     private var presentationID = 0
+    private var finishedPresentationID = -1
     /// Animation en cours : le dessin normal est remplacé par l'image de la coque qui change de taille.
     private(set) var isPresenting = false
 
@@ -237,11 +238,17 @@ final class ShellView: NSView {
         }
         scale.duration = duration
         fade.duration = duration
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.presentationID == id, self.isPresenting else { return }
-                completion()
-            }
+        // Fin de l'animation : signalée par Core Animation, avec un filet de sécurité au cas où le signal manque.
+        let finish = { [weak self] in
+            guard let self, self.presentationID == id, self.isPresenting, self.finishedPresentationID != id else { return }
+            self.finishedPresentationID = id
+            completion()
+        }
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated { finish() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.2) {
+            MainActor.assumeIsolated { finish() }
         }
         stageLayer.add(scale, forKey: "presentationScale")
         stageLayer.add(fade, forKey: "presentationOpacity")

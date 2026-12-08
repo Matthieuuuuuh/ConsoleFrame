@@ -463,10 +463,49 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     /// Menu « Taille de la console » : Petite, Moyenne ou Grande (la taille sur mesure se fait en tirant un coin).
+    /// Console ouverte : elle passe en douceur à la nouvelle taille.
     func setConsoleSize(_ size: ConsoleSize) {
         guard size != .custom else { return }
+        let startWidth = panel.frame.width
         settings.consoleSize = size
-        layoutConsole(force: true)
+        guard isDrawerMode, drawerOpen, panel.isVisible, !isAnimatingDrawer, !isResizing else {
+            layoutConsole(force: true)
+            return
+        }
+        animateConsoleWidth(from: startWidth, to: consoleWidth(for: drawerScreen))
+    }
+
+    private var sizeAnimationTimer: Timer?
+
+    /// Change la largeur de la console ouverte en un quart de seconde, accrochée en haut au milieu.
+    private func animateConsoleWidth(from start: CGFloat, to end: CGFloat) {
+        sizeAnimationTimer?.invalidate()
+        guard abs(end - start) > 1 else {
+            layoutConsole(force: true)
+            return
+        }
+        let frame = panel.frame
+        let anchor = (point: CGPoint(x: frame.midX, y: frame.maxY), fraction: CGPoint(x: 0.5, y: 1))
+        let begin = CACurrentMediaTime()
+        let duration = 0.25
+        isResizing = true
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                let t = min(1, (CACurrentMediaTime() - begin) / duration)
+                guard t < 1, self.drawerOpen, !self.isAnimatingDrawer else {
+                    timer.invalidate()
+                    self.sizeAnimationTimer = nil
+                    self.isResizing = false
+                    self.layoutConsole(force: true)
+                    return
+                }
+                let eased = 1 - pow(1 - t, 3)
+                self.applyConsoleWidth(start + (end - start) * CGFloat(eased), anchor: anchor, final: false)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        sizeAnimationTimer = timer
     }
 
     // MARK: - Console qui sort de l'icône de la barre des menus
@@ -534,9 +573,16 @@ final class ShellController: NSObject, ShellViewDelegate {
         drawerOpen ? closeDrawer(restoreFocus: true) : openDrawer()
     }
 
+    /// Moment de la dernière ouverture : une activation d'app arrivée juste après (retour du clavier
+    /// demandé par la fermeture précédente) ne doit pas refermer la console aussitôt.
+    private var drawerOpenedAt: CFTimeInterval = 0
+
     /// Ouvre la console : elle sort de l'icône de la barre des menus en grandissant ; le jeu passe au premier plan.
     func openDrawer() {
-        guard isDrawerMode, isShown, !drawerOpen, let target else { return }
+        guard isDrawerMode, isShown, !drawerOpen, let target else {
+            Log.info("Ouverture ignorée (mode rangé \(isDrawerMode), jeu prêt \(isShown), déjà ouverte \(drawerOpen))")
+            return
+        }
         if isPeeking {
             isPeeking = false
             parkedGameFrame = nil
@@ -548,10 +594,11 @@ final class ShellController: NSObject, ShellViewDelegate {
             previousApp = front
         }
         drawerOpen = true
-        Log.info("Console ouverte")
+        drawerOpenedAt = CACurrentMediaTime()
 
         // Rouverte pendant qu'elle rentrait dans l'icône : elle repart de là où elle en était.
         let reversing = isAnimatingDrawer && panel.isVisible
+        Log.info(reversing ? "Console ouverte (demi-tour pendant la fermeture)" : "Console ouverte")
         if !reversing { layoutConsole(force: true) }
         panel.level = .floating
         syncToGame(force: true)
@@ -566,7 +613,12 @@ final class ShellController: NSObject, ShellViewDelegate {
         panel.orderFrontRegardless()
         updateMirror()
 
-        AX.bringToFront(app: target.appElement, window: target.window)
+        // Le jeu passe au premier plan (clavier) sans bloquer l'app : PokeMMO peut mettre un moment
+        // à répondre, et un clic pendant ce temps (pour refermer) doit être traité tout de suite.
+        let appElement = target.appElement, window = target.window
+        DispatchQueue.global(qos: .userInteractive).async {
+            AX.bringToFront(app: appElement, window: window)
+        }
         if !gameIsFrontmost { target.app.activate(options: []) }
         installOutsideClickMonitor()
         onStateChange?()
@@ -578,7 +630,7 @@ final class ShellController: NSObject, ShellViewDelegate {
         guard drawerOpen else { return }
         drawerOpen = false
         removeOutsideClickMonitor()
-        Log.info("Console refermée")
+        Log.info(isAnimatingDrawer ? "Console refermée (demi-tour pendant l'ouverture)" : "Console refermée")
         if panel.isVisible {
             isAnimatingDrawer = true
             shellView.animatePresentation(opening: false, anchor: presentationAnchor()) { [weak self] in
@@ -640,7 +692,10 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     private func outsideClick(at point: CGPoint) {
-        guard drawerOpen, !panel.frame.contains(point) else { return }
+        // La fenêtre déborde de la console (marge d'ombre transparente) : seul le corps de la console compte.
+        let body = panel.frame.insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
+        guard drawerOpen, !body.contains(point) else { return }
+        Log.info("Clic à côté de la console")
         closeDrawer(restoreFocus: true)
     }
 
@@ -655,7 +710,7 @@ final class ShellController: NSObject, ShellViewDelegate {
     private func updateScreenState() {
         shellView.mirrorIsVisible = mirror.isVisible
         if !GameMirror.hasPermission {
-            shellView.holeMessage = "Pour voir le jeu ici, autorise ConsoleFrame dans\nRéglages Système › Confidentialité et sécurité ›\nEnregistrement de l'écran (clic ici), puis relance l'app."
+            shellView.holeMessage = "Pour voir le jeu ici, autorise PokéPad dans\nRéglages Système › Confidentialité et sécurité ›\nEnregistrement de l'écran (clic ici), puis relance l'app."
         } else if target == nil {
             shellView.holeMessage = "En attente de \(settings.targetAppName)…"
         } else if let error = mirror.lastError, !mirror.isRunning {
@@ -828,7 +883,8 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     // MARK: - Copie vidéo
 
-    private func updateMirror() {
+    /// `reconfigure` : ajuster aussi la taille de capture (coûteux : pas à chaque mouvement d'un redimensionnement).
+    private func updateMirror(reconfigure: Bool = true) {
         guard isShown, panel.isVisible, GameMirror.hasPermission,
               let windowID = target?.windowID, let gameFrame else {
             if mirror.isRunning { mirror.stop() }
@@ -848,7 +904,9 @@ final class ShellController: NSObject, ShellViewDelegate {
                            height: gameFrame.height * s)
         let backing = consoleScreen?.backingScaleFactor ?? 2
         mirror.layout(hole: hole, cornerRadius: geometry.holeCornerRadius, gameFrame: image)
-        mirror.start(windowID: windowID, pixelSize: CGSize(width: image.width * backing, height: image.height * backing))
+        if reconfigure || !mirror.isRunning {
+            mirror.start(windowID: windowID, pixelSize: CGSize(width: image.width * backing, height: image.height * backing))
+        }
         mirror.setVisible(true)
         updateScreenState()
     }
@@ -964,7 +1022,7 @@ final class ShellController: NSObject, ShellViewDelegate {
                            y: (anchor.point.y - anchor.fraction.y * size.height).rounded(),
                            width: size.width, height: size.height)
         panel.setFrame(frame, display: true)
-        updateMirror()
+        updateMirror(reconfigure: final)
         guard final else { return }
         magnifyEndWork?.cancel()
         magnifyEndWork = nil
@@ -995,7 +1053,17 @@ final class ShellController: NSObject, ShellViewDelegate {
            app.processIdentifier != target.pid,
            app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             if isPeeking { endPeek() }
-            if drawerOpen { closeDrawer(restoreFocus: false) }
+            // Juste après une réouverture, l'app d'avant peut encore recevoir le clavier rendu par la
+            // fermeture précédente : ce n'est pas l'utilisateur qui change d'app.
+            let lateFocusReturn = CACurrentMediaTime() - drawerOpenedAt < 0.8
+                && app.processIdentifier == previousApp?.processIdentifier
+            if drawerOpen && lateFocusReturn {
+                Log.info("Activation de \(app.localizedName ?? "?") juste après l'ouverture : ignorée")
+                if let target = self.target { target.app.activate(options: []) }
+            } else if drawerOpen {
+                Log.info("\(app.localizedName ?? "Une autre app") passe au premier plan : console refermée")
+                closeDrawer(restoreFocus: false)
+            }
         }
         updateOrdering()
     }
@@ -1007,7 +1075,10 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     @objc private func workspaceStateChanged(_ note: Notification) {
-        if note.name == NSWorkspace.activeSpaceDidChangeNotification { closeDrawer(restoreFocus: false) }
+        if note.name == NSWorkspace.activeSpaceDidChangeNotification, drawerOpen {
+            Log.info("Changement de bureau : console refermée")
+            closeDrawer(restoreFocus: false)
+        }
         updateVisibility(forcePlacement: false)
         updateOrdering()
     }

@@ -9,7 +9,12 @@ import ScreenCaptureKit
 final class GameMirror: NSObject {
     /// Calque découpé à la forme de l'écran de la console.
     let containerLayer = CALayer()
-    private let imageLayer = CALayer()
+    /// Calque de l'image du jeu. Il reçoit chaque image directement depuis la file de capture,
+    /// sans passer par le fil principal (que les échanges avec la fenêtre du jeu peuvent ralentir).
+    nonisolated(unsafe) private let imageLayer = CALayer()
+    /// Première image d'une capture déjà signalée au fil principal (protégé par `frameLock`).
+    nonisolated(unsafe) private var firstFrameReported = false
+    nonisolated(unsafe) private let frameLock = NSLock()
     private let queue = DispatchQueue(label: "local.consoleframe.mirror", qos: .userInteractive)
 
     private var stream: SCStream?
@@ -108,6 +113,7 @@ final class GameMirror: NSObject {
         stop()
         isStarting = true
         streamWindowID = windowID
+        resetFirstFrame()
         applyVisibility()
         // GameMirror vit aussi longtemps que l'app : capture forte sans risque.
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { content, error in
@@ -182,9 +188,16 @@ final class GameMirror: NSObject {
         applyVisibility()
     }
 
-    fileprivate func show(_ surface: IOSurfaceRef) {
-        guard stream != nil else { return }
-        imageLayer.contents = surface
+    private func resetFirstFrame() {
+        frameLock.lock()
+        firstFrameReported = false
+        frameLock.unlock()
+    }
+
+    /// Première image de la capture : la copie peut s'afficher.
+    fileprivate func firstFrameArrived() {
+        // Image arrivée avant la fin du démarrage : la suivante refera le signal.
+        guard stream != nil else { resetFirstFrame(); return }
         showsLastFrame = false
         if !hasFrame {
             hasFrame = true
@@ -207,7 +220,7 @@ final class GameMirror: NSObject {
         let config = SCStreamConfiguration()
         config.width = Int(pixelSize.width)
         config.height = Int(pixelSize.height)
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)     // 60 images par seconde, comme le jeu
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.showsCursor = false
         config.queueDepth = 5
@@ -225,9 +238,19 @@ extension GameMirror: SCStreamOutput, SCStreamDelegate {
               let status = SCFrameStatus(rawValue: rawStatus), status == .complete,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let surface = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
+        // Affichage immédiat, depuis la file de capture (Core Animation l'autorise dans une transaction explicite).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        imageLayer.contents = surface
+        CATransaction.commit()
+        frameLock.lock()
+        let isFirst = !firstFrameReported
+        firstFrameReported = true
+        frameLock.unlock()
+        guard isFirst else { return }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                self.show(surface)
+                self.firstFrameArrived()
             }
         }
     }

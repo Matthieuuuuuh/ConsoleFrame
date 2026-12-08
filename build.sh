@@ -1,13 +1,17 @@
 #!/bin/bash
-# Compile ConsoleFrame en release, assemble dist/ConsoleFrame.app et la signe (ad hoc par défaut).
+# Compile PokéPad en release, assemble dist/PokéPad.app et la signe (ad hoc par défaut).
+# (Le code s'appelle toujours ConsoleFrame : nom du dépôt, du module Swift et du dossier des skins.)
 # Option : CODESIGN_IDENTITY="Nom du certificat" ./build.sh  (garde l'autorisation d'accessibilité entre deux builds)
 # Option : UNIVERSAL=1 ./build.sh  (app universelle Apple Silicon + Intel, pour la version à télécharger)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP_NAME="ConsoleFrame"
-BUNDLE_ID="local.consoleframe.ConsoleFrame"
-VERSION="0.8.0"
+PRODUCT="ConsoleFrame"          # produit SwiftPM
+APP_NAME="PokéPad"              # nom affiché (Finder, Dock, réglages de macOS)
+EXEC_NAME="PokePad"             # nom du programme (pkill -x PokePad)
+OLD_APP_NAME="ConsoleFrame"     # ancien nom (avant la v0.9)
+BUNDLE_ID="local.consoleframe.ConsoleFrame"   # inchangé : réglages et autorisations conservés
+VERSION="0.9.0"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
@@ -16,14 +20,14 @@ ARCH_FLAGS=()
 if [ "${UNIVERSAL:-0}" = "1" ]; then ARCH_FLAGS=(--arch arm64 --arch x86_64); fi
 
 echo "==> Compilation (release${ARCH_FLAGS:+, universelle})"
-swift build -c release --product "$APP_NAME" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
+swift build -c release --product "$PRODUCT" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
 BIN_DIR="$(swift build -c release --show-bin-path ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"})"
 
 APP="dist/${APP_NAME}.app"
 echo "==> Assemblage de ${APP}"
-rm -rf "$APP"
+rm -rf "$APP" "dist/${OLD_APP_NAME}.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
+cp "$BIN_DIR/$PRODUCT" "$APP/Contents/MacOS/$EXEC_NAME"
 
 # Icône de l'app (dessin original : Resources/AppIcon.svg, déclinée en PNG dans AppIcon.iconset).
 if [ -d Resources/AppIcon.iconset ]; then
@@ -39,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDevelopmentRegion</key>
     <string>fr</string>
     <key>CFBundleExecutable</key>
-    <string>${APP_NAME}</string>
+    <string>${EXEC_NAME}</string>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -103,7 +107,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
         </dict>
     </array>
     <key>NSHumanReadableCopyright</key>
-    <string>ConsoleFrame — usage personnel</string>
+    <string>${APP_NAME} — usage personnel</string>
 </dict>
 </plist>
 PLIST
@@ -132,6 +136,13 @@ if [ -s "$APP/Contents/Resources/AppIcon.icns" ]; then ICON_NOTE="OK"; else ICON
 # Une copie déjà installée dans /Applications est remplacée par cette version : sinon Spotlight,
 # le Launchpad et « Ouvrir au démarrage » continueraient de lancer l'ancienne (sans icône, par exemple).
 INSTALLED="/Applications/${APP_NAME}.app"
+OLD_INSTALLED="/Applications/${OLD_APP_NAME}.app"
+# Ancienne copie « ConsoleFrame » : remplacée par « PokéPad » (même app, nouveau nom).
+if [ -d "$OLD_INSTALLED" ]; then
+    [ -x "$LSREGISTER" ] && "$LSREGISTER" -u "$OLD_INSTALLED" >/dev/null 2>&1 || true
+    [ ! -d "$INSTALLED" ] && mkdir -p "$INSTALLED" && RENAMED_NOTE=1
+    rm -rf "$OLD_INSTALLED"
+fi
 if [ -d "$INSTALLED" ]; then
     if rm -rf "$INSTALLED" && ditto "$APP" "$INSTALLED"; then
         touch "$INSTALLED"
@@ -144,11 +155,12 @@ fi
 
 echo "==> Terminé : $(pwd)/${APP}"
 echo "    Version ${VERSION} (build ${BUILD_NUMBER}, commit ${GIT_COMMIT})"
-echo "    Processeurs : $(lipo -archs "$APP/Contents/MacOS/$APP_NAME" 2>/dev/null || echo '?')"
+echo "    Processeurs : $(lipo -archs "$APP/Contents/MacOS/$EXEC_NAME" 2>/dev/null || echo '?')"
 echo "    Icône : ${ICON_NOTE}"
 [ -n "${INSTALLED_NOTE:-}" ] && echo "    Copie dans Applications : ${INSTALLED_NOTE}"
+[ -n "${RENAMED_NOTE:-}" ] && echo "    (l'ancienne « ConsoleFrame » des Applications a été remplacée par « ${APP_NAME} »)"
 if [ "${RESET_NOTE:-0}" = "1" ]; then
     echo ""
     echo "    Autorisations remises à zéro (build signé ad hoc)."
-    echo "    Au lancement, réactive ConsoleFrame dans Réglages Système › Confidentialité et sécurité › Accessibilité."
+    echo "    Au lancement, réactive ${APP_NAME} dans Réglages Système › Confidentialité et sécurité › Accessibilité."
 fi

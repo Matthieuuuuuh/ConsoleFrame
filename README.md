@@ -1,14 +1,16 @@
-# ConsoleFrame
+# PokéPad
+
+*(anciennement ConsoleFrame : le dépôt, le dossier et le code gardent ce nom)*
 
 Petite app de barre des menus pour macOS (14 ou plus récent). Elle affiche **PokeMMO** dans une **console portable horizontale** : rangée dans l'icône PokeMMO de la barre des menus, elle en sort d'un clic et y rentre dès que tu cliques ailleurs. On joue au clavier dans la console.
 
-ConsoleFrame ne fait que **déplacer** et **redimensionner** la fenêtre du jeu, dessiner la coque et **afficher une copie vidéo** de la fenêtre dans la console (comme un logiciel de capture). Elle ne modifie pas le jeu, n'injecte rien, ne lit pas sa mémoire et ne simule aucune touche ni aucun clic.
+PokéPad ne fait que **déplacer** et **redimensionner** la fenêtre du jeu, dessiner la coque et **afficher une copie vidéo** de la fenêtre dans la console (comme un logiciel de capture). Elle ne modifie pas le jeu, n'injecte rien, ne lit pas sa mémoire et ne simule aucune touche ni aucun clic.
 
 ## Installation
 
 ### Le plus simple : la version toute prête
 
-Télécharge **ConsoleFrame.dmg** sur la [page des versions](https://github.com/Matthieuuuuuh/ConsoleFrame/releases/latest), ouvre-le et glisse ConsoleFrame dans **Applications**. Pas besoin de Terminal ni d'outils Apple. La première ouverture se débloque dans **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (voir plus bas).
+Télécharge **PokePad.dmg** sur la [page des versions](https://github.com/Matthieuuuuuh/ConsoleFrame/releases/latest), ouvre-le et glisse PokéPad dans **Applications**. Pas besoin de Terminal ni d'outils Apple. La première ouverture se débloque dans **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (voir plus bas).
 
 ### Ou compiler soi-même
 
@@ -19,43 +21,43 @@ git clone https://github.com/Matthieuuuuuh/ConsoleFrame.git
 cd ConsoleFrame
 git checkout dev
 ./build.sh
-open dist/ConsoleFrame.app
+open dist/PokéPad.app
 ```
 
-Pour une mise à jour : `git pull`, puis `./build.sh`. Si une copie de ConsoleFrame est installée dans `/Applications`, `./build.sh` la remplace par la nouvelle version.
+Pour une mise à jour : `git pull`, puis `./build.sh`. Si une copie de PokéPad est installée dans `/Applications`, `./build.sh` la remplace par la nouvelle version.
 
 
-Conseil : copie `dist/ConsoleFrame.app` dans `/Applications`. C'est nécessaire pour l'option « Ouvrir au démarrage ».
+Conseil : copie `dist/PokéPad.app` dans `/Applications`. C'est nécessaire pour l'option « Ouvrir au démarrage ».
 
 ## Ouvrir une app non signée
 
 L'app est signée « ad hoc », sans certificat Apple. Si macOS refuse de l'ouvrir :
 
 - va dans **Réglages Système → Confidentialité et sécurité**, tout en bas, et clique sur **Ouvrir quand même** ;
-- sur macOS 14, tu peux aussi faire **clic droit → Ouvrir** sur `ConsoleFrame.app`, puis confirmer.
+- sur macOS 14, tu peux aussi faire **clic droit → Ouvrir** sur `PokéPad.app`, puis confirmer.
 
 ## Autorisation d'accessibilité
 
-Au premier lancement, macOS demande l'autorisation d'**Accessibilité**. Elle sert uniquement à déplacer et redimensionner la fenêtre de PokeMMO. Active **ConsoleFrame** dans **Réglages Système → Confidentialité et sécurité → Accessibilité**. Inutile de relancer l'app : elle démarre toute seule dès que l'autorisation est accordée.
+Au premier lancement, macOS demande l'autorisation d'**Accessibilité**. Elle sert uniquement à déplacer et redimensionner la fenêtre de PokeMMO. Active **PokéPad** dans **Réglages Système → Confidentialité et sécurité → Accessibilité**. Inutile de relancer l'app : elle démarre toute seule dès que l'autorisation est accordée.
 
-**Après chaque recompilation**, macOS considère l'app comme nouvelle et l'ancienne autorisation ne fonctionne plus. `./build.sh` l'efface donc automatiquement : au lancement suivant, réactive simplement ConsoleFrame dans la liste Accessibilité. Tant que l'autorisation manque, l'icône de la barre des menus est un **triangle d'alerte** et la console reste cachée.
+**Après chaque recompilation**, macOS considère l'app comme nouvelle et l'ancienne autorisation ne fonctionne plus. `./build.sh` l'efface donc automatiquement : au lancement suivant, réactive simplement PokéPad dans la liste Accessibilité. Tant que l'autorisation manque, l'icône de la barre des menus est un **triangle d'alerte** et la console reste cachée.
 
-Si l'icône reste un triangle alors que ConsoleFrame est cochée : sélectionne-la, supprime-la avec le bouton **–**, puis relance l'app.
+Si l'icône reste un triangle alors que PokéPad est cochée : sélectionne-la, supprime-la avec le bouton **–**, puis relance l'app.
 
-Pour éviter de recommencer à chaque fois (facultatif) : crée un certificat auto-signé de type « Signature de code » dans **Trousseau d'accès → Assistant de certification**, nommé par exemple `ConsoleFrame Dev`. Compile ensuite avec `CODESIGN_IDENTITY="ConsoleFrame Dev" ./build.sh`.
+Pour éviter de recommencer à chaque fois (facultatif) : crée un certificat auto-signé de type « Signature de code » dans **Trousseau d'accès → Assistant de certification**, nommé par exemple `PokePad Dev`. Compile ensuite avec `CODESIGN_IDENTITY="PokePad Dev" ./build.sh`.
 
 ## Autorisation « Enregistrement de l'écran »
 
-La console affiche une copie vidéo du jeu. macOS demande donc l'autorisation **Enregistrement de l'écran et de l'audio système** : active ConsoleFrame dans **Réglages Système → Confidentialité et sécurité**, puis relance l'app si macOS le propose. Seule la fenêtre de PokeMMO est capturée, rien n'est enregistré ni envoyé. macOS peut redemander cette autorisation de temps en temps, et après chaque recompilation (comme pour l'accessibilité).
+La console affiche une copie vidéo du jeu. macOS demande donc l'autorisation **Enregistrement de l'écran et de l'audio système** : active PokéPad dans **Réglages Système → Confidentialité et sécurité**, puis relance l'app si macOS le propose. Seule la fenêtre de PokeMMO est capturée, rien n'est enregistré ni envoyé. macOS peut redemander cette autorisation de temps en temps, et après chaque recompilation (comme pour l'accessibilité).
 
-Pendant que la console est ouverte, macOS affiche son **indicateur violet de partage d'écran** dans la barre des menus (comme avec OBS ou une visio). C'est une protection de la vie privée de macOS : aucune app ne peut le cacher. ConsoleFrame arrête la copie dès que la console est refermée, et l'indicateur disparaît alors.
+Pendant que la console est ouverte, macOS affiche son **indicateur violet de partage d'écran** dans la barre des menus (comme avec OBS ou une visio). C'est une protection de la vie privée de macOS : aucune app ne peut le cacher. PokéPad arrête la copie dès que la console est refermée, et l'indicateur disparaît alors.
 
 ## Utilisation
 
-1. Lance ConsoleFrame. Son icône apparaît dans la **barre des menus** : c'est **l'icône de PokeMMO** (celle de l'app installée sur ton Mac). Une manette veut dire que PokeMMO n'est pas ouvert ; un triangle, qu'une autorisation manque.
+1. Lance PokéPad. Son icône apparaît dans la **barre des menus** : c'est **l'icône de PokeMMO** (celle de l'app installée sur ton Mac). Une manette veut dire que PokeMMO n'est pas ouvert ; un triangle, qu'une autorisation manque.
 2. **Clic sur l'icône PokeMMO** : la console **sort de l'icône** en grandissant, et **le clavier commande le jeu**.
 3. **Clic à côté de la console** (ou sur l'icône) : elle **rentre dans l'icône** et l'app que tu utilisais reprend la main.
-4. **Clic droit sur l'icône** (ou ⌥-clic) : le menu de ConsoleFrame.
+4. **Clic droit sur l'icône** (ou ⌥-clic) : le menu de PokéPad.
 5. Dans la console :
    - **un clic sur la console** remet PokeMMO au premier plan (clavier) ;
    - **tirer un coin** de la console (cliquer, garder appuyé et glisser), ou **pincer le trackpad** dessus, change sa taille (elle reste accrochée en haut) ; un simple clic dans un coin ne change rien ; le menu **Taille de la console** propose aussi Petite, Moyenne et Grande ;
@@ -65,7 +67,7 @@ Pendant que la console est ouverte, macOS affiche son **indicateur violet de par
 
 L'interface de PokeMMO ne sait pas rétrécir : dans une petite fenêtre, elle est coupée. La vraie fenêtre de PokeMMO garde donc une taille confortable et attend **rangée dans un coin de l'écran** (presque entièrement hors de l'écran, il en reste un point visible pour que macOS continue de l'afficher). La console en montre une copie vidéo réduite.
 
-ConsoleFrame n'envoie jamais de clic ni de touche au jeu : un clic dans la copie ne peut pas atteindre PokeMMO, d'où la vraie fenêtre qu'on fait apparaître le temps des actions à la souris. Quand tu quittes ConsoleFrame ou masques la console, la fenêtre du jeu revient au milieu de l'écran.
+PokéPad n'envoie jamais de clic ni de touche au jeu : un clic dans la copie ne peut pas atteindre PokeMMO, d'où la vraie fenêtre qu'on fait apparaître le temps des actions à la souris. Quand tu quittes PokéPad ou masques la console, la fenêtre du jeu revient au milieu de l'écran.
 
 ### Position : rangée en haut, posée ou flottante
 
@@ -103,7 +105,7 @@ En coulisses, le zoom est la taille de la **vraie fenêtre** de PokeMMO, copiée
 | Replacer la console | Console posée ou flottante : retour en bas à droite |
 | Préférences… | Position, barre de titre, recouvrement, app cible |
 | Diagnostic | Copier un rapport dans le presse-papiers |
-| Ouvrir au démarrage | Lancer ConsoleFrame à l'ouverture de session |
+| Ouvrir au démarrage | Lancer PokéPad à l'ouverture de session |
 
 ### Réglages fins
 
@@ -113,7 +115,7 @@ En coulisses, le zoom est la taille de la **vraie fenêtre** de PokeMMO, copiée
 
 ## Skins de la communauté
 
-ConsoleFrame utilise les skins créés pour l'émulateur **Delta** (fichiers `.deltaskin`) : il en existe des centaines, faits par la communauté. Ils ne sont pas inclus dans l'app (ils appartiennent à leurs auteurs) : tu les télécharges toi-même.
+PokéPad utilise les skins créés pour l'émulateur **Delta** (fichiers `.deltaskin`) : il en existe des centaines, faits par la communauté. Ils ne sont pas inclus dans l'app (ils appartiennent à leurs auteurs) : tu les télécharges toi-même.
 
 1. Menu **Trouver des skins** : ouvre une galerie (Delta Docs, GitHub…) et télécharge un skin **avec une version paysage** (horizontale).
 2. Pour l'installer, au choix : double-clic sur le fichier `.deltaskin` dans le Finder, glisser-déposer sur la console, ou **Coque → Importer des skins…** (plusieurs fichiers à la fois).
@@ -128,14 +130,14 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 ## Développement
 
 - Swift Package (`Package.swift`), sans projet Xcode. Compiler : `swift build`. Tests : `swift test`.
-- `./build.sh` : compile en release, assemble `dist/ConsoleFrame.app` (LSUIElement), puis la signe.
-- Un workflow GitHub Actions compile chaque push sur macOS et publie `ConsoleFrame.zip`.
-- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis créer le tag `vX.Y.Z` (sur le site : **Releases → Draft a new release**, nouveau tag sur la branche `dev`, **Publish release** ; ou `git tag v0.8.0 && git push origin v0.8.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et ajoute `ConsoleFrame.dmg` et le mode d'emploi à la version.
+- `./build.sh` : compile en release, assemble `dist/PokéPad.app` (LSUIElement, programme `PokePad`), puis la signe. Une ancienne copie `ConsoleFrame.app` des Applications est remplacée par `PokéPad.app`.
+- Un workflow GitHub Actions compile chaque push sur macOS et publie `PokePad.zip`.
+- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis créer le tag `vX.Y.Z` (sur le site : **Releases → Draft a new release**, nouveau tag sur la branche `dev`, **Publish release** ; ou `git tag v0.8.0 && git push origin v0.8.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et ajoute `PokePad.dmg` et le mode d'emploi à la version.
 
 ## Icône
 
-L'icône de ConsoleFrame est un dessin original (console imaginaire, paysage en pixels), sans logo ni console existante : source dans `Resources/AppIcon.svg`. L'icône de la barre des menus affiche l'icône de **ton** app PokeMMO, lue sur ton Mac comme le fait le Dock ; elle n'est pas incluse dans ConsoleFrame.
+L'icône de PokéPad est un dessin original (une manette imaginaire), sans logo ni manette existante : source dans `Resources/AppIcon.svg`. L'icône de la barre des menus affiche l'icône de **ton** app PokeMMO, lue sur ton Mac comme le fait le Dock ; elle n'est pas incluse dans PokéPad.
 
 ## Licence
 
-Code sous licence MIT (voir [LICENSE](LICENSE)). ConsoleFrame n'est pas affilié à PokeMMO ni à Nintendo et ne contient aucun de leurs éléments ; les skins Delta importés restent la propriété de leurs auteurs.
+Code sous licence MIT (voir [LICENSE](LICENSE)). PokéPad est une app de fan : elle n'est pas affiliée à PokeMMO, Nintendo ni The Pokémon Company et ne contient aucun de leurs éléments ; les skins Delta importés restent la propriété de leurs auteurs.
