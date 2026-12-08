@@ -72,6 +72,18 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(GameSize.fit.resizesGame)
         XCTAssertEqual(GameSize.w1080.width, 1080)
         XCTAssertEqual(GameSize(rawValue: "1200"), .w1200)
+        // Zooms du menu : du plus gros (petite fenêtre) au plus petit.
+        let widths = GameSize.zoomChoices.compactMap { $0.size.width }
+        XCTAssertEqual(widths, [800, 960, 1200])
+        XCTAssertEqual(GameSize.w960.zoomName, "normal")
+    }
+
+    func testConsoleSizes() {
+        XCTAssertNil(ConsoleSize.custom.screenFraction)
+        let fractions = [ConsoleSize.small, .medium, .large].compactMap { $0.screenFraction }
+        XCTAssertEqual(fractions, fractions.sorted())
+        XCTAssertTrue(fractions.allSatisfy { $0 > 0 && $0 < 1 })
+        XCTAssertEqual(ConsoleSize(rawValue: "medium"), .medium)
     }
 
     func testSystemNames() {

@@ -178,9 +178,11 @@ final class ShellView: NSView {
     /// Si une animation est en cours, la nouvelle repart de là où en est la console.
     func animatePresentation(opening: Bool, anchor: CGPoint, completion: @escaping () -> Void) {
         installStage()
+        // Demi-tour pendant une animation : on repart de la taille et de l'opacité affichées à l'instant.
+        let reversing = isPresenting
         let current = stageLayer.presentation() ?? stageLayer
-        let fromScale = isPresenting ? current.transform.m11 : (opening ? Self.closedScale : 1)
-        let fromOpacity = isPresenting ? current.opacity : (opening ? 0 : 1)
+        let fromScale = reversing ? current.transform.m11 : (opening ? Self.closedScale : 1)
+        let fromOpacity = reversing ? current.opacity : (opening ? 0 : 1)
         let toScale = opening ? 1 : Self.closedScale
         let toOpacity: Float = opening ? 1 : 0
 
@@ -212,17 +214,28 @@ final class ShellView: NSView {
         stageLayer.transform = CATransform3DMakeScale(toScale, toScale, 1)
         stageLayer.opacity = toOpacity
 
-        let duration: CFTimeInterval = opening ? 0.45 : 0.3
+        var duration: CFTimeInterval = opening ? 0.45 : 0.3
         let scale = CABasicAnimation(keyPath: "transform")
         scale.fromValue = NSValue(caTransform3D: CATransform3DMakeScale(fromScale, fromScale, 1))
         scale.toValue = NSValue(caTransform3D: CATransform3DMakeScale(toScale, toScale, 1))
-        scale.duration = duration
-        // Ouverture : part vite de l'icône puis ralentit en douceur ; fermeture : accélère vers l'icône.
-        scale.timingFunction = opening ? CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
-                                       : CAMediaTimingFunction(controlPoints: 0.5, 0, 0.8, 0.3)
         let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = opening ? [fromOpacity, 1, 1] : [fromOpacity, fromOpacity, 0]
-        fade.keyTimes = (opening ? [0, 0.2, 1] : [0, 0.6, 1]).map { NSNumber(value: $0) }
+        if reversing {
+            // Demi-tour : durée à la mesure du chemin qui reste et départ tout en douceur,
+            // sinon la console fait un bond au moment du changement de sens.
+            let remaining = Double(abs(toScale - fromScale) / (1 - Self.closedScale))
+            duration = max(0.16, duration * remaining)
+            scale.timingFunction = opening ? CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
+                                           : CAMediaTimingFunction(controlPoints: 0.4, 0, 0.7, 0.4)
+            fade.values = opening ? [fromOpacity, 1, 1] : [fromOpacity, fromOpacity, 0]
+            fade.keyTimes = (opening ? [0, 0.5, 1] : [0, 0.5, 1]).map { NSNumber(value: $0) }
+        } else {
+            // Ouverture : part vite de l'icône puis ralentit en douceur ; fermeture : accélère vers l'icône.
+            scale.timingFunction = opening ? CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+                                           : CAMediaTimingFunction(controlPoints: 0.5, 0, 0.8, 0.3)
+            fade.values = opening ? [fromOpacity, 1, 1] : [fromOpacity, fromOpacity, 0]
+            fade.keyTimes = (opening ? [0, 0.2, 1] : [0, 0.6, 1]).map { NSNumber(value: $0) }
+        }
+        scale.duration = duration
         fade.duration = duration
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {

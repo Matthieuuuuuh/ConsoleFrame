@@ -1,6 +1,6 @@
 # ConsoleFrame
 
-Petite app de barre des menus pour macOS (14 ou plus récent). Elle affiche **PokeMMO** dans une **console portable horizontale** : rangée en haut de l'écran, elle descend d'un clic sur l'icône PokeMMO de la barre des menus et remonte dès que tu cliques ailleurs. On joue au clavier dans la console.
+Petite app de barre des menus pour macOS (14 ou plus récent). Elle affiche **PokeMMO** dans une **console portable horizontale** : rangée dans l'icône PokeMMO de la barre des menus, elle en sort d'un clic et y rentre dès que tu cliques ailleurs. On joue au clavier dans la console.
 
 ConsoleFrame ne fait que **déplacer** et **redimensionner** la fenêtre du jeu, dessiner la coque et **afficher une copie vidéo** de la fenêtre dans la console (comme un logiciel de capture). Elle ne modifie pas le jeu, n'injecte rien, ne lit pas sa mémoire et ne simule aucune touche ni aucun clic.
 
@@ -70,14 +70,16 @@ ConsoleFrame n'envoie jamais de clic ni de touche au jeu : un clic dans la copie
 | **Posée sur le bureau** | Une petite console (environ 1/8 de l'écran) en bas à droite, qui se comporte comme une fenêtre normale : quand tu cliques dans une autre app, elle passe derrière. Glisser la console la déplace. |
 | **Flottante au-dessus des apps** | La console reste toujours devant, comme l'Aide-mémoire. Le jeu continue de s'y afficher pendant que tu travailles ailleurs. |
 
-### Console petite, texte lisible
+### Taille de la console et zoom du jeu
 
-La taille du texte dans la console dépend de deux choses :
+Deux réglages, indépendants l'un de l'autre :
 
-- **la taille de la console** (menu **Taille de la console**, ou un coin à tirer) ;
-- **la résolution du jeu** (menu **Résolution du jeu**) : c'est la taille de la **vraie fenêtre** de PokeMMO, copiée dans la console. **Plus elle est petite, plus le texte est gros** dans la console. Par défaut 960 pt ; **880 pt** et **800 pt** grossissent le texte (en dessous, PokeMMO coupe son interface) ; 1080 à 1440 pt le rapetissent.
+- **Taille de la console** : la place que prend la console sur ton écran. **Petite**, **Moyenne** (par défaut) ou **Grande** ; ou **sur mesure** en tirant un coin de la console (ou en pinçant le trackpad dessus). Le jeu grandit ou rapetisse avec la console, sans rien changer d'autre.
+- **Zoom du jeu** : la taille de tout ce qu'affiche PokeMMO **dans** la console (texte, menus, personnages), sans changer la taille de la console. **Grand** (texte plus gros), **Normal** (conseillé) ou **Petit** (plus de place, texte plus petit).
 
-Pour une **petite console lisible** : choisis 800 ou 880 pt, puis réduis la console. Le skin compte aussi : un skin aux bords épais (comme beaucoup de skins Game Boy) laisse un écran deux fois plus petit que la console ; les coques intégrées ont des bords plus fins.
+Pour une **petite console lisible** : zoom **Grand**, puis console **Petite** (ou un coin tiré). Le skin compte aussi : un skin aux bords épais (comme beaucoup de skins Game Boy) laisse un écran deux fois plus petit que la console ; les coques intégrées ont des bords plus fins.
+
+En coulisses, le zoom est la taille de la **vraie fenêtre** de PokeMMO, copiée dans la console : Grand = 800 pt, Normal = 960 pt, Petit = 1200 pt. Plus elle est petite, plus tout est gros dans la console ; sous 800 pt, PokeMMO coupe son interface. Les autres valeurs sont dans les **Préférences** (« Zoom du jeu, réglage précis »).
 
 ### Menu
 
@@ -85,12 +87,12 @@ Pour une **petite console lisible** : choisis 800 ou 880 pt, puis réduis la con
 |---|---|
 | Ouvrir / Refermer la console | Rangée en haut : ouvrir ou refermer la console (autres positions : l'afficher ou la masquer) |
 | Lancer PokeMMO | Quand le jeu n'est pas ouvert |
-| Taille de la console | Automatique, Petite, Moyenne, Grande |
+| Taille de la console | Petite, Moyenne, Grande ; « Sur mesure » se coche quand tu as tiré un coin |
 | Pause : rendre la fenêtre du jeu | Range la console et remet la vraie fenêtre de PokeMMO au milieu de l'écran |
 | Montrer la vraie fenêtre | Faire apparaître / ranger la vraie fenêtre du jeu pour la souris (aussi par double-clic sur la console) |
 | Taille par défaut (posée, flottante) | Revenir à environ 1/8 de l'écran |
 | Position | Rangée en haut de l'écran, posée sur le bureau, ou flottante au-dessus des apps |
-| Résolution du jeu | Taille de la vraie fenêtre de PokeMMO (960 pt par défaut ; plus petit = texte plus gros) |
+| Zoom du jeu | Grand, Normal (conseillé), Petit : grossit ce qu'affiche PokeMMO dans la console |
 | Coque | Skins importés (en premier), import, suppression ; coques intégrées de secours |
 | Trouver des skins | Liens vers les galeries de skins de la communauté |
 | Replacer la console | Console posée ou flottante : retour en bas à droite |

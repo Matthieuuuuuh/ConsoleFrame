@@ -11,6 +11,7 @@ struct PreferencesView: View {
     @AppStorage(SettingsKey.titleBarHeight) private var titleBarHeight = SettingsDefault.titleBarHeight
     @AppStorage(SettingsKey.overlap) private var overlap = SettingsDefault.overlap
     @AppStorage(SettingsKey.targetAppName) private var targetAppName = SettingsDefault.targetAppName
+    @AppStorage(SettingsKey.gameSize) private var gameSize = GameSize.w960.rawValue
 
     var body: some View {
         Form {
@@ -27,6 +28,16 @@ struct PreferencesView: View {
                 }
                 .pickerStyle(.radioGroup)
                 Text("Rangée en haut : la console descend sous l'icône PokeMMO de la barre des menus et se referme dès que tu cliques ailleurs.\nFlottante : la console reste devant tes autres apps ; quand tu travailles ailleurs, l'écran continue d'afficher le jeu grâce à une copie vidéo (autorisation « Enregistrement de l'écran »). Clique sur la console pour reprendre la main.\nPosée : la console se comporte comme une fenêtre normale et passe derrière les autres apps.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Zoom du jeu (réglage précis)") {
+                Picker("Fenêtre de PokeMMO", selection: $gameSize) {
+                    ForEach(GameSize.allCases, id: \.rawValue) { size in
+                        Text(size.displayName).tag(size.rawValue)
+                    }
+                }
+                Text("Le zoom, c'est la taille de la vraie fenêtre de PokeMMO, copiée dans la console : plus elle est petite, plus tout est gros dans la console (sans changer la taille de la console). Sous 800 pt, PokeMMO coupe son interface. Le menu propose Grand (800), Normal (960) et Petit (1200).")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

@@ -115,20 +115,24 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         menu.addItem(disabled("Double-clic sur la console : montrer / ranger la vraie fenêtre"))
         if drawerMode {
+            // Taille de la console : la place qu'elle prend sur l'écran du Mac.
             let consoleSizeMenu = NSMenu()
-            let fraction = controller.drawerSizeFraction
-            let auto = item("Automatique (texte lisible)", #selector(resetConsoleSize))
-            auto.state = fraction == nil ? .on : .off
-            consoleSizeMenu.addItem(auto)
-            for (index, preset) in ShellController.drawerSizePresets.enumerated() {
-                let entry = item(preset.name, #selector(chooseDrawerSize(_:)))
-                entry.tag = index
-                if let fraction, abs(fraction - preset.fraction) < 0.02 { entry.state = .on }
+            let current = settings.consoleSize
+            for size in ConsoleSize.allCases {
+                let entry: NSMenuItem
+                if size == .custom {
+                    entry = disabled("Sur mesure (coin tiré à la main)")
+                } else {
+                    entry = item(size.displayName, #selector(chooseConsoleSize(_:)))
+                    entry.representedObject = size.rawValue
+                }
+                entry.state = current == size ? .on : .off
                 consoleSizeMenu.addItem(entry)
             }
             consoleSizeMenu.addItem(.separator())
-            consoleSizeMenu.addItem(disabled("Ou tire un coin de la console, ou pince le trackpad dessus."))
-            consoleSizeMenu.addItem(disabled("Texte trop petit ? Baisse la « Résolution du jeu » (880 ou 800 pt)."))
+            consoleSizeMenu.addItem(disabled("La place que prend la console sur ton écran."))
+            consoleSizeMenu.addItem(disabled("Sur mesure : tire un coin de la console, ou pince le trackpad."))
+            consoleSizeMenu.addItem(disabled("Le jeu grandit ou rapetisse avec la console."))
             menu.addItem(submenu("Taille de la console", consoleSizeMenu))
             let pause = item("Pause : rendre la fenêtre du jeu", #selector(toggleShell))
             pause.state = settings.shellVisible ? .off : .on
@@ -153,24 +157,25 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         modeMenu.addItem(disabled("Posée : se range derrière les apps comme une fenêtre normale."))
         menu.addItem(submenu("Position", modeMenu))
 
-        // Taille de l'écran du jeu
-        let sizeMenu = NSMenu()
-        for size in GameSize.allCases {
-            let entry = item(size.displayName, #selector(chooseSize(_:)))
-            entry.representedObject = size.rawValue
-            entry.state = settings.gameSize == size ? .on : .off
-            sizeMenu.addItem(entry)
-            if size == .fit { sizeMenu.addItem(.separator()) }
+        // Zoom du jeu : la taille de ce qu'affiche PokeMMO dans la console.
+        let zoomMenu = NSMenu()
+        let gameSize = settings.gameSize
+        for choice in GameSize.zoomChoices {
+            let entry = item(choice.name, #selector(chooseSize(_:)))
+            entry.representedObject = choice.size.rawValue
+            entry.state = gameSize == choice.size ? .on : .off
+            zoomMenu.addItem(entry)
         }
-        if let frame = controller.gameFrame {
-            sizeMenu.addItem(.separator())
-            sizeMenu.addItem(disabled("Fenêtre PokeMMO actuelle : \(Int(frame.width))×\(Int(frame.height)) pt"))
+        if !GameSize.zoomChoices.contains(where: { $0.size == gameSize }) {
+            let other = disabled("Réglage précis : \(gameSize.displayName)")
+            other.state = .on
+            zoomMenu.addItem(other)
         }
-        sizeMenu.addItem(.separator())
-        sizeMenu.addItem(disabled("Taille de la vraie fenêtre de PokeMMO, copiée dans la console."))
-        sizeMenu.addItem(disabled("Plus elle est petite, plus le texte du jeu est gros dans la console"))
-        sizeMenu.addItem(disabled("(sous 800 pt, PokeMMO coupe son interface)."))
-        menu.addItem(submenu("Résolution du jeu", sizeMenu))
+        zoomMenu.addItem(.separator())
+        zoomMenu.addItem(disabled("Grossit tout ce qu'affiche PokeMMO (texte, menus, personnages)"))
+        zoomMenu.addItem(disabled("sans changer la taille de la console."))
+        zoomMenu.addItem(disabled("Réglage précis : Préférences."))
+        menu.addItem(submenu("Zoom du jeu", zoomMenu))
 
         // Coque : skins de la communauté d'abord, coques intégrées en secours
         let shellMenu = NSMenu()
@@ -302,10 +307,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         controller.launchGame()
     }
 
-    @objc private func chooseDrawerSize(_ sender: NSMenuItem) {
-        let presets = ShellController.drawerSizePresets
-        guard presets.indices.contains(sender.tag) else { return }
-        controller.setDrawerSize(fraction: presets[sender.tag].fraction)
+    @objc private func chooseConsoleSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let size = ConsoleSize(rawValue: raw) else { return }
+        controller.setConsoleSize(size)
     }
 
     @objc private func resetConsoleSize() {

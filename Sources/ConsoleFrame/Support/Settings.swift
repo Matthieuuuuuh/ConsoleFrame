@@ -39,8 +39,8 @@ enum ShellChoice: Equatable {
     }
 }
 
-/// Résolution de la vraie fenêtre du jeu (largeur de sa partie utile). Plus elle est petite, plus l'interface
-/// de PokeMMO paraît grande dans la console ; trop petite (720 pt), PokeMMO coupe son interface.
+/// Zoom du jeu = résolution de la vraie fenêtre du jeu (largeur de sa partie utile). Plus elle est petite,
+/// plus tout ce qu'affiche PokeMMO paraît gros dans la console ; trop petite (720 pt), PokeMMO coupe son interface.
 enum GameSize: String, CaseIterable {
     /// La fenêtre de PokeMMO garde sa taille (rien n'est redimensionné).
     case follow
@@ -64,14 +64,57 @@ enum GameSize: String, CaseIterable {
     /// Vrai si ConsoleFrame redimensionne la fenêtre du jeu.
     var resizesGame: Bool { self != .follow }
 
+    /// Les trois zooms du menu (les autres valeurs sont dans les Préférences).
+    static let zoomChoices: [(size: GameSize, name: String)] = [
+        (.w800, "Grand : texte et personnages plus gros"),
+        (.w960, "Normal (conseillé)"),
+        (.w1200, "Petit : plus de place, texte plus petit"),
+    ]
+
+    /// Nom simple pour le menu et le diagnostic.
+    var zoomName: String {
+        switch self {
+        case .w800: return "grand"
+        case .w960: return "normal"
+        case .w1200: return "petit"
+        default: return "réglage précis"
+        }
+    }
+
     var displayName: String {
         switch self {
-        case .follow: return "Garder la taille actuelle de PokeMMO"
-        case .fit: return "La plus grande possible (texte le plus petit)"
-        case .w800: return "800 pt (texte plus gros, interface du jeu serrée)"
-        case .w880: return "880 pt (texte un peu plus gros)"
-        case .w960: return "960 pt (conseillé)"
-        default: return "\(Int(width ?? 0)) pt (texte plus petit)"
+        case .follow: return "Ne pas toucher à la fenêtre de PokeMMO"
+        case .fit: return "Fenêtre la plus grande possible (tout est tout petit)"
+        case .w800: return "800 pt : zoom grand"
+        case .w960: return "960 pt : zoom normal (conseillé)"
+        case .w1200: return "1200 pt : zoom petit"
+        default: return "\(Int(width ?? 0)) pt"
+        }
+    }
+}
+
+/// Taille de la console ouverte depuis la barre des menus.
+enum ConsoleSize: String, CaseIterable {
+    case small, medium, large
+    /// Taille choisie en tirant un coin de la console (ou en pinçant le trackpad).
+    case custom
+
+    /// Part de la largeur de l'écran occupée par la console (nil : sur mesure).
+    var screenFraction: CGFloat? {
+        switch self {
+        case .small: return 0.5
+        case .medium: return 0.65
+        case .large: return 0.85
+        case .custom: return nil
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .small: return "Petite"
+        case .medium: return "Moyenne"
+        case .large: return "Grande"
+        case .custom: return "Sur mesure"
         }
     }
 }
@@ -101,6 +144,7 @@ enum SettingsKey {
     static let miniCenterX = "miniConsoleCenterX"
     static let miniCenterY = "miniConsoleCenterY"
     static let drawerWidth = "drawerConsoleWidth"
+    static let consoleSize = "drawerConsoleSize"
     static let settingsVersion = "settingsVersion"
     static let windowMode = "windowMode"
     static let shellChoice = "shellChoice"
@@ -178,7 +222,16 @@ final class AppSettings {
         }
     }
 
-    /// Largeur de la console ouverte depuis le haut de l'écran (ombre comprise), 0 = taille automatique (lisible).
+    /// Taille de la console ouverte depuis la barre des menus (Moyenne par défaut).
+    var consoleSize: ConsoleSize {
+        get {
+            if let size = ConsoleSize(rawValue: defaults.string(forKey: SettingsKey.consoleSize) ?? "") { return size }
+            return drawerWidth > 0 ? .custom : .medium      // avant la v0.8 : une largeur tirée à la main
+        }
+        set { defaults.set(newValue.rawValue, forKey: SettingsKey.consoleSize) }
+    }
+
+    /// Largeur sur mesure de la console ouverte depuis le haut de l'écran (ombre comprise), 0 = aucune.
     var drawerWidth: CGFloat {
         get { CGFloat(max(defaults.double(forKey: SettingsKey.drawerWidth), 0)) }
         set { defaults.set(Double(newValue), forKey: SettingsKey.drawerWidth) }

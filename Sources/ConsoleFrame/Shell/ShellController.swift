@@ -216,7 +216,7 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     // MARK: - Taille et rangement de la vraie fenêtre
 
-    /// Partie utile voulue pour la vraie fenêtre (menu « Résolution du jeu »), aux proportions de l'écran de la coque.
+    /// Partie utile voulue pour la vraie fenêtre (menu « Zoom du jeu »), aux proportions de l'écran de la coque.
     private func desiredHoleSize(current: CGSize, visible: CGRect) -> CGSize {
         let c = clearance
         let aspect = max(artwork.preferredAspect, 0.1)
@@ -367,28 +367,31 @@ final class ShellController: NSObject, ShellViewDelegate {
         return (area * canvasAspect).squareRoot().rounded()
     }
 
-    /// Largeur par défaut de la console ouverte depuis le haut : l'écran du jeu fait environ 65 % de la vraie
-    /// fenêtre (texte lisible), et la console au plus 70 % de la largeur de l'écran du Mac.
-    private func defaultDrawerWidth(for screen: NSScreen?) -> CGFloat {
+    private func consoleWidth(for screen: NSScreen?) -> CGFloat {
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1728, height: 1080)
-        let realWidth = gameFrame.map { screenRect(forGameFrame: $0).width } ?? (settings.gameSize.width ?? 960)
-        let aspect = max(artwork.preferredAspect, 0.1)
-        let holeWidth = max(realWidth, 200) * 0.65
-        let canvas = artwork.geometry(holeSize: CGSize(width: holeWidth, height: holeWidth / aspect),
-                                      clearance: drawingClearance).canvasSize
-        guard canvas.width > 1, canvas.height > 1 else { return visible.width * 0.6 }
-        let maxWidth = visible.width * 0.7 + 2 * Self.shadowAllowance
-        let maxHeight = visible.height - 24 + 2 * Self.shadowAllowance
-        let k = min(1, maxWidth / canvas.width, maxHeight / canvas.height)
-        return (canvas.width * k).rounded()
+        let width: CGFloat
+        if isDrawerMode {
+            let size = settings.consoleSize
+            if size == .custom, settings.drawerWidth > 0 {
+                width = settings.drawerWidth
+            } else {
+                // Petite, Moyenne, Grande : part de la largeur de l'écran, sans dépasser sa hauteur.
+                let fraction = size.screenFraction ?? ConsoleSize.medium.screenFraction ?? 0.65
+                width = fittingScreenHeight(visible.width * fraction + 2 * Self.shadowAllowance, visible: visible)
+            }
+        } else {
+            width = settings.miniWidth > 0 ? settings.miniWidth : defaultConsoleWidth(for: screen)
+        }
+        return min(max(width, Self.minimumWidth), visible.width + 2 * Self.shadowAllowance)
     }
 
-    private func consoleWidth(for screen: NSScreen?) -> CGFloat {
-        let visibleWidth = screen?.visibleFrame.width ?? 1728
-        let stored = isDrawerMode ? settings.drawerWidth : settings.miniWidth
-        let automatic = isDrawerMode ? defaultDrawerWidth(for: screen) : defaultConsoleWidth(for: screen)
-        let width = stored > 0 ? stored : automatic
-        return min(max(width, Self.minimumWidth), visibleWidth + 2 * Self.shadowAllowance)
+    /// Réduit une largeur de console pour que sa hauteur tienne sous la barre des menus.
+    private func fittingScreenHeight(_ width: CGFloat, visible: CGRect) -> CGFloat {
+        let aspect = max(artwork.preferredAspect, 0.1)
+        let sample = artwork.geometry(holeSize: CGSize(width: 300, height: 300 / aspect), clearance: drawingClearance).canvasSize
+        guard sample.width > 1, sample.height > 1 else { return width }
+        let maxHeight = visible.height - 24 + 2 * Self.shadowAllowance
+        return min(width, (maxHeight * sample.width / sample.height).rounded())
     }
 
     private static let minimumWidth: CGFloat = 200
@@ -453,29 +456,17 @@ final class ShellController: NSObject, ShellViewDelegate {
         parkGame()
     }
 
-    /// Remet la console à sa taille automatique.
+    /// Remet la console à sa taille par défaut (Moyenne en mode rangé, 1/8 de l'écran sinon).
     func resetConsoleSize() {
-        if isDrawerMode { settings.drawerWidth = 0 } else { settings.miniWidth = 0 }
+        if isDrawerMode { settings.consoleSize = .medium } else { settings.miniWidth = 0 }
         layoutConsole(force: true)
     }
 
-    /// Tailles proposées dans le menu : part de la largeur de l'écran occupée par la console.
-    static let drawerSizePresets: [(name: String, fraction: CGFloat)] = [
-        ("Petite (la moitié de l'écran)", 0.5),
-        ("Moyenne (les deux tiers)", 0.65),
-        ("Grande (presque tout l'écran)", 0.85),
-    ]
-
-    func setDrawerSize(fraction: CGFloat) {
-        let visible = drawerScreen?.visibleFrame.width ?? 1728
-        settings.drawerWidth = (visible * fraction + 2 * Self.shadowAllowance).rounded()
+    /// Menu « Taille de la console » : Petite, Moyenne ou Grande (la taille sur mesure se fait en tirant un coin).
+    func setConsoleSize(_ size: ConsoleSize) {
+        guard size != .custom else { return }
+        settings.consoleSize = size
         layoutConsole(force: true)
-    }
-
-    /// Part de l'écran occupée par la console ouverte (pour cocher la taille dans le menu).
-    var drawerSizeFraction: CGFloat? {
-        guard settings.drawerWidth > 0, let visible = drawerScreen?.visibleFrame.width, visible > 0 else { return nil }
-        return (settings.drawerWidth - 2 * Self.shadowAllowance) / visible
     }
 
     // MARK: - Console qui sort de l'icône de la barre des menus
@@ -657,7 +648,7 @@ final class ShellController: NSObject, ShellViewDelegate {
     var drawerDescription: String {
         guard isDrawerMode else { return "mode non utilisé" }
         let icon = "icône de la barre des menus \(menuBarItemFrame?()?.shortDescription ?? "?")"
-        return "\(drawerOpen ? "ouverte" : "fermée"), \(icon), largeur \(settings.drawerWidth > 0 ? "\(settings.drawerWidth) pt" : "auto")"
+        return "\(drawerOpen ? "ouverte" : "fermée"), \(icon), taille \(settings.consoleSize.displayName.lowercased()) (\(Int(panel.frame.width)) pt de large)"
     }
 
     /// Message affiché dans l'écran tant que la copie du jeu n'est pas là.
@@ -982,6 +973,7 @@ final class ShellController: NSObject, ShellViewDelegate {
         isResizing = false
         if isDrawerMode {
             settings.drawerWidth = frame.width
+            settings.consoleSize = .custom
             layoutConsole()          // recale sous l'icône
         } else {
             settings.miniWidth = frame.width
