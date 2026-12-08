@@ -136,7 +136,7 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 
 ## Icône
 
-L'icône de PokéPad est un dessin original (une manette imaginaire), sans logo ni manette existante : source dans `Resources/AppIcon.svg`. L'icône de la barre des menus affiche l'icône de **ton** app PokeMMO, lue sur ton Mac comme le fait le Dock ; elle n'est pas incluse dans PokéPad.
+L'icône de PokéPad reprend le logo rond de PokeMMO (anthracite #282828 et blanc), transformé en manette avec deux poignées, une croix et des boutons : source dans `Resources/AppIcon.svg`. L'icône de la barre des menus affiche l'icône de **ton** app PokeMMO, lue sur ton Mac comme le fait le Dock ; elle n'est pas incluse dans PokéPad.
 
 ## Licence
 
