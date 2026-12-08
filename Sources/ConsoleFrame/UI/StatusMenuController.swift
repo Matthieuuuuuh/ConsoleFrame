@@ -64,7 +64,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 return true
             }
             button.toolTip = clickOpensConsole
-                ? "PokeMMO : clic pour ouvrir / refermer la console (⌃⌥⌘C) · clic droit : menu"
+                ? "PokeMMO : clic pour ouvrir / refermer la console · clic droit : menu"
                 : "ConsoleFrame : clic pour le menu"
         } else {
             let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
@@ -93,9 +93,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         let drawerMode = controller.isDrawerMode
         if drawerMode {
-            let open = item(controller.drawerOpen ? "Refermer la console" : "Ouvrir la console", #selector(hotKeyToggle))
-            open.keyEquivalent = "c"
-            open.keyEquivalentModifierMask = [.control, .option, .command]
+            let open = item(controller.drawerOpen ? "Refermer la console" : "Ouvrir la console", #selector(toggleConsole))
             open.isEnabled = controller.gameAvailable || !settings.shellVisible
             menu.addItem(open)
             if controller.canLaunchGame {
@@ -104,15 +102,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         } else {
             let toggle = item("Afficher la console", #selector(toggleShell))
             toggle.state = settings.shellVisible ? .on : .off
-            toggle.keyEquivalent = "c"
-            toggle.keyEquivalentModifierMask = [.control, .option, .command]
             menu.addItem(toggle)
         }
 
         let peek = item(controller.isPeeking ? "Ranger la vraie fenêtre du jeu" : "Montrer la vraie fenêtre (pour la souris)",
                         #selector(togglePeek))
-        peek.keyEquivalent = "p"
-        peek.keyEquivalentModifierMask = [.control, .option, .command]
         peek.isEnabled = controller.gameAvailable
         menu.addItem(peek)
         if drawerMode {
@@ -136,9 +130,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             consoleSizeMenu.addItem(disabled("Ou tire un coin de la console, ou pince le trackpad dessus."))
             consoleSizeMenu.addItem(disabled("Texte trop petit ? Baisse la « Résolution du jeu » (880 ou 800 pt)."))
             menu.addItem(submenu("Taille de la console", consoleSizeMenu))
-            let tabItem = item("Onglet sous la barre des menus", #selector(toggleTab))
-            tabItem.state = settings.showTab ? .on : .off
-            menu.addItem(tabItem)
             let pause = item("Pause : rendre la fenêtre du jeu", #selector(toggleShell))
             pause.state = settings.shellVisible ? .off : .on
             menu.addItem(pause)
@@ -157,7 +148,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             modeMenu.addItem(entry)
         }
         modeMenu.addItem(.separator())
-        modeMenu.addItem(disabled("Rangée en haut : un onglet ouvre la console, un clic à côté la referme."))
+        modeMenu.addItem(disabled("Rangée en haut : l'icône de la barre des menus l'ouvre, un clic à côté la referme."))
         modeMenu.addItem(disabled("Flottante : reste devant tes apps, le jeu continue de s'y afficher."))
         modeMenu.addItem(disabled("Posée : se range derrière les apps comme une fenêtre normale."))
         menu.addItem(submenu("Position", modeMenu))
@@ -224,8 +215,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         if !drawerMode {
             menu.addItem(item("Replacer la console", #selector(recenter)))
-        } else if settings.showTab {
-            menu.addItem(item("Remettre l'onglet au milieu", #selector(recenter)))
         }
         menu.addItem(.separator())
 
@@ -305,16 +294,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         controller.togglePeek()
     }
 
-    @objc private func hotKeyToggle() {
-        controller.hotKeyToggle()
+    @objc private func toggleConsole() {
+        controller.toggleConsole()
     }
 
     @objc private func launchGame() {
         controller.launchGame()
-    }
-
-    @objc private func toggleTab() {
-        settings.showTab.toggle()
     }
 
     @objc private func chooseDrawerSize(_ sender: NSMenuItem) {

@@ -43,16 +43,18 @@ Pour éviter de recommencer à chaque fois (facultatif) : crée un certificat au
 
 La console affiche une copie vidéo du jeu. macOS demande donc l'autorisation **Enregistrement de l'écran et de l'audio système** : active ConsoleFrame dans **Réglages Système → Confidentialité et sécurité**, puis relance l'app si macOS le propose. Seule la fenêtre de PokeMMO est capturée, rien n'est enregistré ni envoyé. macOS peut redemander cette autorisation de temps en temps, et après chaque recompilation (comme pour l'accessibilité).
 
+Pendant que la console est ouverte, macOS affiche son **indicateur violet de partage d'écran** dans la barre des menus (comme avec OBS ou une visio). C'est une protection de la vie privée de macOS : aucune app ne peut le cacher. ConsoleFrame arrête la copie dès que la console est refermée, et l'indicateur disparaît alors.
+
 ## Utilisation
 
 1. Lance ConsoleFrame. Son icône apparaît dans la **barre des menus** : c'est **l'icône de PokeMMO** (celle de l'app installée sur ton Mac). Une manette veut dire que PokeMMO n'est pas ouvert ; un triangle, qu'une autorisation manque.
-2. **Clic sur l'icône PokeMMO**, ou **⌃⌥⌘C** partout : la console **descend** sous l'icône, et **le clavier commande le jeu**.
-3. **Clic à côté de la console** (ou sur l'icône, ou ⌃⌥⌘C) : elle **remonte** et l'app que tu utilisais reprend la main.
+2. **Clic sur l'icône PokeMMO** : la console **sort de l'icône** en grandissant, et **le clavier commande le jeu**.
+3. **Clic à côté de la console** (ou sur l'icône) : elle **rentre dans l'icône** et l'app que tu utilisais reprend la main.
 4. **Clic droit sur l'icône** (ou ⌥-clic) : le menu de ConsoleFrame.
 5. Dans la console :
    - **un clic sur la console** remet PokeMMO au premier plan (clavier) ;
-   - **tirer un coin** de la console, ou **pincer le trackpad** dessus, change sa taille (elle reste accrochée en haut) ; le menu **Taille de la console** propose aussi Petite, Moyenne et Grande ;
-   - **double-clic** sur la console, ou **⌃⌥⌘P** (partout) : la **vraie fenêtre de PokeMMO** apparaît au milieu de l'écran, pour te servir **de la souris** (connexion, menus, chat). Pendant ce temps, la console remonte. La vraie fenêtre se range toute seule dès que tu passes à une autre app ; tu peux aussi la ranger avec **⌃⌥⌘P**, ou en cliquant sur l'icône PokeMMO de la barre des menus (la console redescend).
+   - **tirer un coin** de la console (cliquer, garder appuyé et glisser), ou **pincer le trackpad** dessus, change sa taille (elle reste accrochée en haut) ; un simple clic dans un coin ne change rien ; le menu **Taille de la console** propose aussi Petite, Moyenne et Grande ;
+   - **double-clic** sur la console (ou menu **Montrer la vraie fenêtre**) : la **vraie fenêtre de PokeMMO** apparaît au milieu de l'écran, pour te servir **de la souris** (connexion, menus, chat). Pendant ce temps, la console se range. La vraie fenêtre se range toute seule dès que tu passes à une autre app ; tu peux aussi cliquer sur l'icône PokeMMO de la barre des menus (la console ressort).
 
 ### Comment ça marche
 
@@ -64,7 +66,7 @@ ConsoleFrame n'envoie jamais de clic ni de touche au jeu : un clic dans la copie
 
 | Position | Comportement |
 |---|---|
-| **Rangée en haut de l'écran** (par défaut) | L'icône PokeMMO de la barre des menus ouvre la console ; un clic à côté la referme. Option : un **onglet sous la barre des menus** (menu « Onglet sous la barre des menus »), à glisser où tu veux ; désactivé par défaut car, sous l'encoche, il gêne les apps de type « Dynamic Island ». |
+| **Rangée en haut de l'écran** (par défaut) | L'icône PokeMMO de la barre des menus ouvre la console (elle en sort) ; un clic à côté la referme (elle y rentre). |
 | **Posée sur le bureau** | Une petite console (environ 1/8 de l'écran) en bas à droite, qui se comporte comme une fenêtre normale : quand tu cliques dans une autre app, elle passe derrière. Glisser la console la déplace. |
 | **Flottante au-dessus des apps** | La console reste toujours devant, comme l'Aide-mémoire. Le jeu continue de s'y afficher pendant que tu travailles ailleurs. |
 
@@ -81,18 +83,17 @@ Pour une **petite console lisible** : choisis 800 ou 880 pt, puis réduis la con
 
 | Élément | Rôle |
 |---|---|
-| Ouvrir / Refermer la console (**⌃⌥⌘C**, partout) | Rangée en haut : ouvrir ou refermer la console (autres positions : l'afficher ou la masquer) |
+| Ouvrir / Refermer la console | Rangée en haut : ouvrir ou refermer la console (autres positions : l'afficher ou la masquer) |
 | Lancer PokeMMO | Quand le jeu n'est pas ouvert |
 | Taille de la console | Automatique, Petite, Moyenne, Grande |
-| Onglet sous la barre des menus | Ajoute un onglet PokeMMO sous la barre des menus (en plus de l'icône) |
 | Pause : rendre la fenêtre du jeu | Range la console et remet la vraie fenêtre de PokeMMO au milieu de l'écran |
-| Montrer la vraie fenêtre (**⌃⌥⌘P**, partout) | Faire apparaître / ranger la vraie fenêtre du jeu pour la souris (aussi par double-clic sur la console) |
+| Montrer la vraie fenêtre | Faire apparaître / ranger la vraie fenêtre du jeu pour la souris (aussi par double-clic sur la console) |
 | Taille par défaut (posée, flottante) | Revenir à environ 1/8 de l'écran |
 | Position | Rangée en haut de l'écran, posée sur le bureau, ou flottante au-dessus des apps |
 | Résolution du jeu | Taille de la vraie fenêtre de PokeMMO (960 pt par défaut ; plus petit = texte plus gros) |
 | Coque | Skins importés (en premier), import, suppression ; coques intégrées de secours |
 | Trouver des skins | Liens vers les galeries de skins de la communauté |
-| Remettre l'onglet au milieu / Replacer la console | Onglet au milieu de l'écran ; console posée : retour en bas à droite |
+| Replacer la console | Console posée ou flottante : retour en bas à droite |
 | Préférences… | Position, barre de titre, recouvrement, app cible |
 | Diagnostic | Copier un rapport dans le presse-papiers |
 | Ouvrir au démarrage | Lancer ConsoleFrame à l'ouverture de session |
@@ -125,7 +126,7 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 
 ## Icône
 
-L'icône de ConsoleFrame est un dessin original (console imaginaire, paysage en pixels), sans logo ni console existante : source dans `Resources/AppIcon.svg`. L'icône de la barre des menus (et l'onglet, s'il est activé) affiche l'icône de **ton** app PokeMMO, lue sur ton Mac comme le fait le Dock ; elle n'est pas incluse dans ConsoleFrame.
+L'icône de ConsoleFrame est un dessin original (console imaginaire, paysage en pixels), sans logo ni console existante : source dans `Resources/AppIcon.svg`. L'icône de la barre des menus affiche l'icône de **ton** app PokeMMO, lue sur ton Mac comme le fait le Dock ; elle n'est pas incluse dans ConsoleFrame.
 
 ## Licence
 

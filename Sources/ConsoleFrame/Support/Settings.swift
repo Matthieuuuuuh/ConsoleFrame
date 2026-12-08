@@ -78,7 +78,7 @@ enum GameSize: String, CaseIterable {
 
 /// Comportement de la console par rapport aux autres fenêtres.
 enum WindowMode: String, CaseIterable {
-    /// Rangée en haut de l'écran : un onglet (icône de PokeMMO) ouvre la console, un clic à côté la referme.
+    /// Rangée en haut de l'écran : l'icône de la barre des menus ouvre la console, un clic à côté la referme.
     case drawer
     /// Posée sur le bureau comme un widget : passe derrière les apps quand on clique ailleurs.
     case desktop
@@ -101,8 +101,6 @@ enum SettingsKey {
     static let miniCenterX = "miniConsoleCenterX"
     static let miniCenterY = "miniConsoleCenterY"
     static let drawerWidth = "drawerConsoleWidth"
-    static let tabCenterX = "drawerTabCenterX"
-    static let showTab = "drawerTabVisible"
     static let settingsVersion = "settingsVersion"
     static let windowMode = "windowMode"
     static let shellChoice = "shellChoice"
@@ -130,7 +128,6 @@ final class AppSettings {
             SettingsKey.windowMode: WindowMode.drawer.rawValue,
             SettingsKey.miniWidth: 0.0,
             SettingsKey.drawerWidth: 0.0,
-            SettingsKey.showTab: false,
             SettingsKey.shellChoice: ShellChoice.builtin(.violet).storage,
             SettingsKey.titleBarAuto: true,
             SettingsKey.titleBarHeight: SettingsDefault.titleBarHeight,
@@ -139,8 +136,9 @@ final class AppSettings {
             SettingsKey.targetAppName: SettingsDefault.targetAppName,
         ])
         // Anciennes clés de la première bêta.
+        // v0.7 : plus d'onglet sous la barre des menus.
         for key in ["scale", "overlap", "alwaysOnTopFallback", "consoleMode", "clickThroughFallback",
-                    "holeCenterX", "holeCenterY"] {
+                    "holeCenterX", "holeCenterY", "drawerTabCenterX", "drawerTabVisible"] {
             defaults.removeObject(forKey: key)
         }
         // v0.5 : la console rangée en haut de l'écran devient le mode proposé (une seule fois).
@@ -184,22 +182,6 @@ final class AppSettings {
     var drawerWidth: CGFloat {
         get { CGFloat(max(defaults.double(forKey: SettingsKey.drawerWidth), 0)) }
         set { defaults.set(Double(newValue), forKey: SettingsKey.drawerWidth) }
-    }
-
-    /// Position horizontale (centre) de l'onglet du haut de l'écran, nil = milieu de l'écran (sous l'encoche).
-    var tabCenterX: CGFloat? {
-        get { defaults.object(forKey: SettingsKey.tabCenterX) == nil ? nil : CGFloat(defaults.double(forKey: SettingsKey.tabCenterX)) }
-        set {
-            if let x = newValue { defaults.set(Double(x), forKey: SettingsKey.tabCenterX) }
-            else { defaults.removeObject(forKey: SettingsKey.tabCenterX) }
-        }
-    }
-
-    /// Onglet sous la barre des menus (en plus de l'icône de la barre des menus). Désactivé par défaut :
-    /// sous l'encoche, il gênait les apps de type « Dynamic Island ».
-    var showTab: Bool {
-        get { defaults.bool(forKey: SettingsKey.showTab) }
-        set { defaults.set(newValue, forKey: SettingsKey.showTab) }
     }
 
     var windowMode: WindowMode {
@@ -259,7 +241,6 @@ final class AppSettings {
         var overlap: CGFloat
         var shellVisible: Bool
         var targetAppName: String
-        var showTab: Bool
     }
 
     var snapshot: Snapshot {
@@ -270,7 +251,6 @@ final class AppSettings {
                  titleBarManual: titleBarManual,
                  overlap: overlap,
                  shellVisible: shellVisible,
-                 targetAppName: targetAppName,
-                 showTab: showTab)
+                 targetAppName: targetAppName)
     }
 }

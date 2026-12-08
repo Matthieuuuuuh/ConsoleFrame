@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="ConsoleFrame"
 BUNDLE_ID="local.consoleframe.ConsoleFrame"
-VERSION="0.6.0"
+VERSION="0.7.0"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"

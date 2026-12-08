@@ -11,8 +11,9 @@ protocol ShellViewDelegate: AnyObject {
     func shellReceivedFiles(_ urls: [URL])
     /// Double-clic sur la console : montrer ou ranger la vraie fenêtre du jeu.
     func shellDoubleClicked()
-    /// Début d'un redimensionnement par un coin. `anchor` : coin opposé, en fraction de la console (0…1).
-    func shellResizeBegan(anchor: CGPoint)
+    /// Début d'un redimensionnement par un coin (la souris a bougé depuis le clic).
+    /// `anchor` : coin opposé, en fraction de la console (0…1) ; `startMouse` : position du clic à l'écran.
+    func shellResizeBegan(anchor: CGPoint, startMouse: CGPoint)
     /// Redimensionnement en cours (position de la souris à l'écran).
     func shellResized(toMouse point: CGPoint, final: Bool)
     /// Pincement sur le trackpad.
@@ -67,6 +68,9 @@ final class ShellView: NSView {
     private var dragStartMouse: NSPoint?
     private var didDrag = false
     private var isResizing = false
+    /// Clic dans un coin : le redimensionnement ne commence que si la souris bouge (un simple clic,
+    /// par exemple sur un bouton dessiné par le skin, ne change jamais la taille).
+    private var pendingResize: (anchor: CGPoint, mouse: NSPoint)?
 
     /// L'écran capte les clics (copie vidéo affichée ou mini console).
     private var holeCapturesClicks: Bool { mirrorIsVisible || holeIsOpaque }
@@ -75,7 +79,7 @@ final class ShellView: NSView {
     private func resizeAnchor(at point: NSPoint) -> CGPoint? {
         let inset: CGFloat = 14
         let body = bounds.insetBy(dx: inset, dy: inset)
-        let zone = max(26, min(body.width, body.height) * 0.14)
+        let zone = max(22, min(body.width, body.height) * 0.10)
         let nearLeft = point.x < body.minX + zone
         let nearRight = point.x > body.maxX - zone
         let nearBottom = point.y < body.minY + zone
@@ -126,7 +130,142 @@ final class ShellView: NSView {
 
     /// Ajoute le calque de la copie vidéo au-dessus du dessin de la coque.
     func installMirrorLayer(_ mirrorLayer: CALayer) {
-        layer?.addSublayer(mirrorLayer)
+        installStage()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stageLayer.addSublayer(mirrorLayer)
+        CATransaction.commit()
+    }
+
+    // MARK: - Animation d'ouverture et de fermeture
+
+    /// Calque qui porte la copie vidéo du jeu et, pendant l'animation, une image de la coque :
+    /// c'est lui qui grandit ou rapetisse (Core Animation, fluide même pour une grande console).
+    private let stageLayer = CALayer()
+    private var snapshotLayer: CALayer?
+    private var presentationID = 0
+    /// Animation en cours : le dessin normal est remplacé par l'image de la coque qui change de taille.
+    private(set) var isPresenting = false
+
+    /// Taille de la console au début de l'ouverture et à la fin de la fermeture (un point sur l'icône).
+    static let closedScale: CGFloat = 0.03
+
+    private func installStage() {
+        guard stageLayer.superlayer == nil, let layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stageLayer.masksToBounds = false
+        layer.addSublayer(stageLayer)
+        CATransaction.commit()
+        syncStageGeometry()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        syncStageGeometry()
+    }
+
+    private func syncStageGeometry() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stageLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        stageLayer.position = CGPoint(x: stageLayer.anchorPoint.x * bounds.width, y: stageLayer.anchorPoint.y * bounds.height)
+        snapshotLayer?.frame = stageLayer.bounds
+        CATransaction.commit()
+    }
+
+    /// La console sort de `anchor` en grandissant (ouverture) ou y rentre en rapetissant (fermeture).
+    /// Si une animation est en cours, la nouvelle repart de là où en est la console.
+    func animatePresentation(opening: Bool, anchor: CGPoint, completion: @escaping () -> Void) {
+        installStage()
+        let current = stageLayer.presentation() ?? stageLayer
+        let fromScale = isPresenting ? current.transform.m11 : (opening ? Self.closedScale : 1)
+        let fromOpacity = isPresenting ? current.opacity : (opening ? 0 : 1)
+        let toScale = opening ? 1 : Self.closedScale
+        let toOpacity: Float = opening ? 1 : 0
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if !isPresenting {
+            guard let image = snapshot() else {
+                CATransaction.commit()
+                completion()
+                return
+            }
+            let imageLayer = CALayer()
+            imageLayer.contents = image
+            imageLayer.contentsGravity = .resize
+            imageLayer.contentsScale = window?.backingScaleFactor ?? 2
+            imageLayer.frame = stageLayer.bounds
+            stageLayer.insertSublayer(imageLayer, at: 0)
+            snapshotLayer = imageLayer
+            isPresenting = true
+            needsDisplay = true
+            display()
+        }
+        presentationID += 1
+        let id = presentationID
+        // L'échelle s'applique autour de l'icône.
+        stageLayer.anchorPoint = CGPoint(x: anchor.x / max(bounds.width, 1), y: anchor.y / max(bounds.height, 1))
+        stageLayer.position = anchor
+        stageLayer.removeAllAnimations()
+        stageLayer.transform = CATransform3DMakeScale(toScale, toScale, 1)
+        stageLayer.opacity = toOpacity
+
+        let duration: CFTimeInterval = opening ? 0.45 : 0.3
+        let scale = CABasicAnimation(keyPath: "transform")
+        scale.fromValue = NSValue(caTransform3D: CATransform3DMakeScale(fromScale, fromScale, 1))
+        scale.toValue = NSValue(caTransform3D: CATransform3DMakeScale(toScale, toScale, 1))
+        scale.duration = duration
+        // Ouverture : part vite de l'icône puis ralentit en douceur ; fermeture : accélère vers l'icône.
+        scale.timingFunction = opening ? CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+                                       : CAMediaTimingFunction(controlPoints: 0.5, 0, 0.8, 0.3)
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = opening ? [fromOpacity, 1, 1] : [fromOpacity, fromOpacity, 0]
+        fade.keyTimes = (opening ? [0, 0.2, 1] : [0, 0.6, 1]).map { NSNumber(value: $0) }
+        fade.duration = duration
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.presentationID == id, self.isPresenting else { return }
+                completion()
+            }
+        }
+        stageLayer.add(scale, forKey: "presentationScale")
+        stageLayer.add(fade, forKey: "presentationOpacity")
+        CATransaction.commit()
+    }
+
+    /// Fin de l'animation : la coque est de nouveau dessinée normalement, à sa taille.
+    func endPresentation() {
+        presentationID += 1
+        guard isPresenting else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stageLayer.removeAllAnimations()
+        stageLayer.transform = CATransform3DIdentity
+        stageLayer.opacity = 1
+        isPresenting = false
+        needsDisplay = true
+        display()
+        let oldSnapshot = snapshotLayer
+        snapshotLayer = nil
+        CATransaction.commit()
+        // L'image reste un instant par-dessus (identique au dessin normal), le temps que celui-ci s'affiche.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                oldSnapshot?.removeFromSuperlayer()
+                CATransaction.commit()
+            }
+        }
+    }
+
+    /// Image de la coque telle qu'elle est dessinée maintenant (sans la copie vidéo, qui est animée à part).
+    private func snapshot() -> CGImage? {
+        guard bounds.width >= 1, bounds.height >= 1, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: rep)
+        return rep.cgImage
     }
 
     override var isFlipped: Bool { false }
@@ -138,7 +277,7 @@ final class ShellView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(bounds)
-        guard let artwork, let geometry else { return }
+        guard !isPresenting, let artwork, let geometry else { return }
         context.saveGState()
         artwork.draw(in: context, geometry: geometry, clearance: clearance)
         context.restoreGState()
@@ -184,20 +323,30 @@ final class ShellView: NSView {
             delegate?.shellDoubleClicked()
             return
         }
-        if let anchor = resizeAnchor(at: convert(event.locationInWindow, from: nil)) {
-            isResizing = true
-            dragStartMouse = nil
-            delegate?.shellResizeBegan(anchor: anchor)
-            return
-        }
-        dragStartMouse = NSEvent.mouseLocation
+        guard !isPresenting else { return }
         didDrag = false
+        if let anchor = resizeAnchor(at: convert(event.locationInWindow, from: nil)) {
+            pendingResize = (anchor, NSEvent.mouseLocation)
+            dragStartMouse = nil
+        } else {
+            pendingResize = nil
+            dragStartMouse = NSEvent.mouseLocation
+        }
         delegate?.shellMouseDown()
     }
 
     override func mouseDragged(with event: NSEvent) {
         if isResizing {
             delegate?.shellResized(toMouse: NSEvent.mouseLocation, final: false)
+            return
+        }
+        if let pending = pendingResize {
+            let now = NSEvent.mouseLocation
+            guard abs(now.x - pending.mouse.x) >= 3 || abs(now.y - pending.mouse.y) >= 3 else { return }
+            pendingResize = nil
+            isResizing = true
+            delegate?.shellResizeBegan(anchor: pending.anchor, startMouse: pending.mouse)
+            delegate?.shellResized(toMouse: now, final: false)
             return
         }
         guard let start = dragStartMouse else { return }
@@ -216,6 +365,7 @@ final class ShellView: NSView {
             delegate?.shellResized(toMouse: NSEvent.mouseLocation, final: true)
             return
         }
+        pendingResize = nil
         dragStartMouse = nil
         delegate?.shellMouseUp(didDrag: didDrag)
         didDrag = false
@@ -226,6 +376,7 @@ final class ShellView: NSView {
     }
 
     override func magnify(with event: NSEvent) {
+        guard !isPresenting else { return }
         let final = event.phase == .ended || event.phase == .cancelled
         delegate?.shellMagnified(by: event.magnification, final: final)
     }

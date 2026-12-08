@@ -15,7 +15,7 @@ struct PreferencesView: View {
     var body: some View {
         Form {
             Section("Utilisation") {
-                Text("La console affiche une copie du jeu ; la vraie fenêtre de PokeMMO attend rangée dans un coin de l'écran. Rangée en haut : clique sur l'icône PokeMMO de la barre des menus (ou ⌃⌥⌘C) pour ouvrir la console, clique à côté pour la refermer ; clic droit sur l'icône pour le menu. Clique sur la console puis joue au clavier. Pour la souris (connexion, menus), double-clique sur la console ou fais ⌃⌥⌘P : la vraie fenêtre apparaît au centre de l'écran ; elle se range quand tu passes à une autre app ou redouble-cliques. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
+                Text("La console affiche une copie du jeu ; la vraie fenêtre de PokeMMO attend rangée dans un coin de l'écran. Rangée en haut : clique sur l'icône PokeMMO de la barre des menus pour ouvrir la console, clique à côté pour la refermer ; clic droit sur l'icône pour le menu. Clique sur la console puis joue au clavier. Pour la souris (connexion, menus), double-clique sur la console (ou menu « Montrer la vraie fenêtre ») : la vraie fenêtre apparaît au centre de l'écran ; elle se range quand tu passes à une autre app ou redouble-cliques. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

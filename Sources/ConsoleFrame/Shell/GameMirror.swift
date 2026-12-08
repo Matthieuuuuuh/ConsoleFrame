@@ -17,6 +17,9 @@ final class GameMirror: NSObject {
     private var streamPixelSize: CGSize = .zero
     private var isStarting = false
     private var wantsVisible = false
+    /// Dernière image de la capture précédente, gardée pour la réouverture de la console :
+    /// elle s'affiche le temps que la nouvelle capture envoie sa première image.
+    private var showsLastFrame = false
 
     /// Appelé quand la copie apparaît ou disparaît de l'écran de la console.
     var onVisibilityChange: ((Bool) -> Void)?
@@ -67,7 +70,9 @@ final class GameMirror: NSObject {
     }
 
     private func applyVisibility() {
-        let hidden = !(wantsVisible && hasFrame && stream != nil)
+        let live = hasFrame && stream != nil
+        let lastFrame = showsLastFrame && (isStarting || stream != nil)
+        let hidden = !(wantsVisible && (live || lastFrame))
         guard containerLayer.isHidden != hidden else { return }
         containerLayer.isHidden = hidden
         onVisibilityChange?(!hidden)
@@ -103,6 +108,7 @@ final class GameMirror: NSObject {
         stop()
         isStarting = true
         streamWindowID = windowID
+        applyVisibility()
         // GameMirror vit aussi longtemps que l'app : capture forte sans risque.
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { content, error in
             DispatchQueue.main.async {
@@ -114,9 +120,10 @@ final class GameMirror: NSObject {
     }
 
     private func didLoadContent(_ content: SCShareableContent?, error: Error?, windowID: CGWindowID, pixelSize: CGSize) {
-        guard streamWindowID == windowID else { isStarting = false; return }
+        guard streamWindowID == windowID else { isStarting = false; dropLastFrame(); return }
         guard let content, let window = content.windows.first(where: { $0.windowID == windowID }) else {
             isStarting = false
+            dropLastFrame()
             lastError = error?.localizedDescription ?? "fenêtre du jeu introuvable pour la capture"
             Log.warn("Capture impossible : \(lastError ?? "?")")
             return
@@ -127,6 +134,7 @@ final class GameMirror: NSObject {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         } catch {
             isStarting = false
+            dropLastFrame()
             lastError = error.localizedDescription
             Log.warn("Capture impossible : \(error.localizedDescription)")
             return
@@ -143,6 +151,7 @@ final class GameMirror: NSObject {
     private func didStart(_ stream: SCStream, error: Error?, pixelSize: CGSize) {
         isStarting = false
         if let error {
+            dropLastFrame()
             lastError = error.localizedDescription
             Log.warn("Capture impossible : \(error.localizedDescription)")
             return
@@ -161,13 +170,22 @@ final class GameMirror: NSObject {
         stream = nil
         streamWindowID = nil
         hasFrame = false
-        imageLayer.contents = nil
+        // L'image reste dans le calque (caché) pour la prochaine ouverture.
+        showsLastFrame = imageLayer.contents != nil
+        applyVisibility()
+    }
+
+    private func dropLastFrame() {
+        guard showsLastFrame else { return }
+        showsLastFrame = false
+        if stream == nil { imageLayer.contents = nil }
         applyVisibility()
     }
 
     fileprivate func show(_ surface: IOSurfaceRef) {
         guard stream != nil else { return }
         imageLayer.contents = surface
+        showsLastFrame = false
         if !hasFrame {
             hasFrame = true
             applyVisibility()
@@ -180,6 +198,8 @@ final class GameMirror: NSObject {
         stream = nil
         streamWindowID = nil
         hasFrame = false
+        showsLastFrame = false
+        imageLayer.contents = nil
         applyVisibility()
     }
 
