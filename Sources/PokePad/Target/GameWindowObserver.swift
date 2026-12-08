@@ -106,7 +106,7 @@ final class GameWindowObserver {
 /// Déplace / redimensionne la fenêtre du jeu sur une file d'attente dédiée.
 /// Les demandes sont fusionnées : seule la plus récente est appliquée (utile pendant un glisser).
 final class GameWindowMover {
-    private let queue = DispatchQueue(label: "local.consoleframe.mover", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "local.pokepad.mover", qos: .userInteractive)
     private let lock = NSLock()
     private var pending: Request?
     private var running = false

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Un skin installé dans ~/Library/Application Support/ConsoleFrame/Skins.
+/// Un skin installé dans ~/Library/Application Support/PokePad/Skins.
 struct InstalledSkin {
     let id: String
     let name: String
@@ -16,15 +16,38 @@ struct InstalledSkin {
 
 /// Bibliothèque des skins importés.
 enum SkinLibrary {
-    static var rootFolder: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    private static var applicationSupport: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("ConsoleFrame", isDirectory: true)
+    }
+
+    static var rootFolder: URL {
+        applicationSupport.appendingPathComponent("PokePad", isDirectory: true)
             .appendingPathComponent("Skins", isDirectory: true)
     }
 
+    /// Dossier d'avant la v0.11, quand l'app s'appelait ConsoleFrame.
+    static var legacyFolder: URL {
+        applicationSupport.appendingPathComponent("ConsoleFrame", isDirectory: true)
+    }
+
     static func ensureRootFolder() {
+        migrateLegacyFolder()
         try? FileManager.default.createDirectory(at: rootFolder, withIntermediateDirectories: true)
+    }
+
+    /// v0.11 : les skins rangés dans « ConsoleFrame » passent dans « PokePad » (une seule fois,
+    /// et seulement si le nouveau dossier n'existe pas encore : rien n'est écrasé).
+    static func migrateLegacyFolder() {
+        let fm = FileManager.default
+        let newFolder = rootFolder.deletingLastPathComponent()
+        guard fm.fileExists(atPath: legacyFolder.path), !fm.fileExists(atPath: newFolder.path) else { return }
+        do {
+            try fm.moveItem(at: legacyFolder, to: newFolder)
+            Log.info("Skins déplacés de \(legacyFolder.path) vers \(newFolder.path)")
+        } catch {
+            Log.error("Déplacement des skins impossible : \(error.localizedDescription)")
+        }
     }
 
     /// Skins valides, triés par nom.
@@ -86,7 +109,7 @@ enum SkinLibrary {
 enum SkinImporter {
     static func importSkin(from source: URL) throws -> InstalledSkin {
         let fm = FileManager.default
-        let temp = fm.temporaryDirectory.appendingPathComponent("ConsoleFrame-import-\(UUID().uuidString)", isDirectory: true)
+        let temp = fm.temporaryDirectory.appendingPathComponent("PokePad-import-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: temp) }
 

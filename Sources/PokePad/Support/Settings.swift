@@ -61,7 +61,7 @@ enum GameSize: String, CaseIterable {
         }
     }
 
-    /// Vrai si ConsoleFrame redimensionne la fenêtre du jeu.
+    /// Vrai si PokéPad redimensionne la fenêtre du jeu.
     var resizesGame: Bool { self != .follow }
 
     /// Les trois zooms du menu (les autres valeurs sont dans les Préférences).
@@ -166,7 +166,12 @@ final class AppSettings {
 
     private let defaults = UserDefaults.standard
 
+    /// Identifiant de l'app avant la v0.11 (ConsoleFrame) : ses réglages sont repris une fois.
+    static let legacyBundleID = "local.consoleframe.ConsoleFrame"
+    private static let migratedKey = "migratedFromConsoleFrame"
+
     private init() {
+        migrateLegacyDefaults()
         defaults.register(defaults: [
             SettingsKey.gameSize: GameSize.w960.rawValue,
             SettingsKey.windowMode: WindowMode.drawer.rawValue,
@@ -190,6 +195,23 @@ final class AppSettings {
             defaults.set(WindowMode.drawer.rawValue, forKey: SettingsKey.windowMode)
             defaults.set(5, forKey: SettingsKey.settingsVersion)
         }
+    }
+
+    /// v0.11 : nouvel identifiant d'app. On recopie les réglages de ConsoleFrame (taille, zoom, coque…)
+    /// sans écraser ceux déjà choisis dans PokéPad. Une seule fois.
+    private func migrateLegacyDefaults() {
+        guard !defaults.bool(forKey: Self.migratedKey) else { return }
+        defaults.set(true, forKey: Self.migratedKey)
+        // Seulement dans l'app elle-même (pas pendant les tests, qui ont un autre identifiant).
+        guard Bundle.main.bundleIdentifier?.hasPrefix("local.pokepad.") == true,
+              let old = defaults.persistentDomain(forName: Self.legacyBundleID), !old.isEmpty else { return }
+        let current = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+        var copied = 0
+        for (key, value) in old where current[key] == nil && !key.hasPrefix("NS") && !key.hasPrefix("Apple") {
+            defaults.set(value, forKey: key)
+            copied += 1
+        }
+        Log.info("Réglages repris de ConsoleFrame : \(copied)")
     }
 
     var gameSize: GameSize {

@@ -1,6 +1,6 @@
 # PokéPad
 
-*(anciennement ConsoleFrame : le dépôt, le dossier et le code gardent ce nom)*
+*(anciennement ConsoleFrame : les réglages et les skins de l'ancienne app sont repris automatiquement)*
 
 Petite app de barre des menus pour macOS (14 ou plus récent). Elle affiche **PokeMMO** dans une **console portable horizontale** : rangée dans l'icône PokeMMO de la barre des menus, elle en sort d'un clic et y rentre dès que tu cliques ailleurs. On joue au clavier dans la console.
 
@@ -10,15 +10,15 @@ PokéPad ne fait que **déplacer** et **redimensionner** la fenêtre du jeu, des
 
 ### Le plus simple : la version toute prête
 
-Télécharge **PokePad.dmg** sur la [page des versions](https://github.com/Matthieuuuuuh/ConsoleFrame/releases/latest), ouvre-le et glisse PokéPad dans **Applications**. Pas besoin de Terminal ni d'outils Apple. La première ouverture se débloque dans **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (voir plus bas).
+Télécharge **PokePad.dmg** sur la [page des versions](https://github.com/Matthieuuuuuh/PokePad/releases/latest), ouvre-le et glisse PokéPad dans **Applications**. Pas besoin de Terminal ni d'outils Apple. La première ouverture se débloque dans **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (voir plus bas).
 
 ### Ou compiler soi-même
 
 Il faut Xcode (ou les outils de ligne de commande) sur le Mac.
 
 ```bash
-git clone https://github.com/Matthieuuuuuh/ConsoleFrame.git
-cd ConsoleFrame
+git clone https://github.com/Matthieuuuuuh/PokePad.git
+cd PokePad
 git checkout dev
 ./build.sh
 open dist/PokéPad.app
@@ -121,7 +121,7 @@ PokéPad utilise les skins créés pour l'émulateur **Delta** (fichiers `.delta
 2. Pour l'installer, au choix : double-clic sur le fichier `.deltaskin` dans le Finder, glisser-déposer sur la console, ou **Coque → Importer des skins…** (plusieurs fichiers à la fois).
 3. Le skin s'applique aussitôt et reste disponible dans **Coque**.
 
-La version paysage est choisie automatiquement (iPad si elle existe, sinon iPhone). L'image du skin sert de coque, son écran accueille le jeu : si les proportions diffèrent, le skin est agrandi pour que le jeu tienne en entier (bandes noires éventuelles dans l'écran du skin). Les boutons du skin sont décoratifs. Les skins sont rangés dans `~/Library/Application Support/ConsoleFrame/Skins`.
+La version paysage est choisie automatiquement (iPad si elle existe, sinon iPhone). L'image du skin sert de coque, son écran accueille le jeu : si les proportions diffèrent, le skin est agrandi pour que le jeu tienne en entier (bandes noires éventuelles dans l'écran du skin). Les boutons du skin sont décoratifs. Les skins sont rangés dans `~/Library/Application Support/PokePad/Skins`.
 
 ## Diagnostic
 
@@ -130,9 +130,9 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 ## Développement
 
 - Swift Package (`Package.swift`), sans projet Xcode. Compiler : `swift build`. Tests : `swift test`.
-- `./build.sh` : compile en release, assemble `dist/PokéPad.app` (LSUIElement, programme `PokePad`), puis la signe. Une ancienne copie `ConsoleFrame.app` des Applications est remplacée par `PokéPad.app`.
-- Un workflow GitHub Actions compile chaque push sur macOS et publie `PokePad.zip`.
-- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis créer le tag `vX.Y.Z` (sur le site : **Releases → Draft a new release**, nouveau tag sur la branche `dev`, **Publish release** ; ou `git tag v0.8.0 && git push origin v0.8.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et ajoute `PokePad.dmg` et le mode d'emploi à la version.
+- `./build.sh` : compile en release, assemble `dist/PokéPad.app` (LSUIElement, programme `PokePad`), puis la signe. Identifiant `local.pokepad.PokePad`. Une ancienne copie `ConsoleFrame.app` des Applications est remplacée par `PokéPad.app` ; au premier lancement, les réglages de l'ancien identifiant (`local.consoleframe.ConsoleFrame`) et le dossier `Application Support/ConsoleFrame` sont repris.
+- Code dans `Sources/PokePad`, tests dans `Tests/PokePadTests`. Un workflow GitHub Actions compile chaque push sur macOS (Apple Silicon et Intel) et publie `PokePad.dmg` et `PokePad.zip`.
+- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis créer le tag `vX.Y.Z` (sur le site : **Releases → Draft a new release**, nouveau tag sur la branche `dev`, **Publish release** ; ou `git tag v0.11.0 && git push origin v0.11.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et ajoute `PokePad.dmg` et le mode d'emploi à la version.
 
 ## Icône
 

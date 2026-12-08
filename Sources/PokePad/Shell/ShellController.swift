@@ -56,7 +56,7 @@ final class ShellController: NSObject, ShellViewDelegate {
     /// Appelé quand l'état change (pour rafraîchir l'icône du menu).
     var onStateChange: (() -> Void)?
 
-    /// Cadre de l'icône de ConsoleFrame dans la barre des menus (la console descend juste en dessous).
+    /// Cadre de l'icône de PokéPad dans la barre des menus (la console descend juste en dessous).
     var menuBarItemFrame: (() -> CGRect?)?
 
     /// Icône de l'app PokeMMO installée (affichée dans la barre des menus).
@@ -510,7 +510,7 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     // MARK: - Console qui sort de l'icône de la barre des menus
 
-    /// Écran d'où descend la console : celui de l'icône de ConsoleFrame dans la barre des menus.
+    /// Écran d'où descend la console : celui de l'icône de PokéPad dans la barre des menus.
     private var drawerScreen: NSScreen? {
         if let frame = menuBarItemFrame?(), frame.width > 0 { return ScreenGeometry.screen(containing: frame.center) }
         return NSScreen.screens.first

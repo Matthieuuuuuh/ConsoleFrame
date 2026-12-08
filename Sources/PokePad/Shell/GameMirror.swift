@@ -15,7 +15,7 @@ final class GameMirror: NSObject {
     /// Première image d'une capture déjà signalée au fil principal (protégé par `frameLock`).
     nonisolated(unsafe) private var firstFrameReported = false
     nonisolated(unsafe) private let frameLock = NSLock()
-    private let queue = DispatchQueue(label: "local.consoleframe.mirror", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "local.pokepad.mirror", qos: .userInteractive)
 
     private var stream: SCStream?
     private var streamWindowID: CGWindowID?

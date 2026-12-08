@@ -1,5 +1,5 @@
 import XCTest
-@testable import ConsoleFrame
+@testable import PokePad
 
 final class LayoutTests: XCTestCase {
     func testDefaultShellKeepsHoleSize() {
@@ -195,5 +195,11 @@ final class DeltaSkinTests: XCTestCase {
         XCTAssertEqual(SkinLibrary.folderName(for: "com.delta.gba.standard"), "com.delta.gba.standard")
         XCTAssertFalse(SkinLibrary.folderName(for: "../../etc").contains("/"))
         XCTAssertFalse(SkinLibrary.folderName(for: "../../etc").hasPrefix("."))
+    }
+
+    func testSkinsFolderUsesNewName() {
+        XCTAssertEqual(SkinLibrary.rootFolder.lastPathComponent, "Skins")
+        XCTAssertEqual(SkinLibrary.rootFolder.deletingLastPathComponent().lastPathComponent, "PokePad")
+        XCTAssertEqual(SkinLibrary.legacyFolder.lastPathComponent, "ConsoleFrame")
     }
 }

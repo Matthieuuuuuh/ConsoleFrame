@@ -1,7 +1,7 @@
 import AppKit
 
 @main
-enum ConsoleFrameMain {
+enum PokePadMain {
     @MainActor
     static func main() {
         let app = NSApplication.shared

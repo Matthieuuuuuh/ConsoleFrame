@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "ConsoleFrame",
+    name: "PokePad",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "ConsoleFrame",
-            path: "Sources/ConsoleFrame",
+            name: "PokePad",
+            path: "Sources/PokePad",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("ApplicationServices"),
@@ -19,9 +19,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "ConsoleFrameTests",
-            dependencies: ["ConsoleFrame"],
-            path: "Tests/ConsoleFrameTests"
+            name: "PokePadTests",
+            dependencies: ["PokePad"],
+            path: "Tests/PokePadTests"
         ),
     ]
 )

@@ -1,17 +1,18 @@
 #!/bin/bash
 # Compile PokéPad en release, assemble dist/PokéPad.app et la signe (ad hoc par défaut).
-# (Le code s'appelle toujours ConsoleFrame : nom du dépôt, du module Swift et du dossier des skins.)
+# (Avant la v0.9, l'app s'appelait ConsoleFrame : une ancienne copie installée est remplacée.)
 # Option : CODESIGN_IDENTITY="Nom du certificat" ./build.sh  (garde l'autorisation d'accessibilité entre deux builds)
 # Option : UNIVERSAL=1 ./build.sh  (app universelle Apple Silicon + Intel, pour la version à télécharger)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PRODUCT="ConsoleFrame"          # produit SwiftPM
+PRODUCT="PokePad"               # produit SwiftPM
 APP_NAME="PokéPad"              # nom affiché (Finder, Dock, réglages de macOS)
 EXEC_NAME="PokePad"             # nom du programme (pkill -x PokePad)
 OLD_APP_NAME="ConsoleFrame"     # ancien nom (avant la v0.9)
-BUNDLE_ID="local.consoleframe.ConsoleFrame"   # inchangé : réglages et autorisations conservés
-VERSION="0.10.0"
+BUNDLE_ID="local.pokepad.PokePad"
+OLD_BUNDLE_ID="local.consoleframe.ConsoleFrame"   # avant la v0.11 (réglages repris au lancement)
+VERSION="0.11.0"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
@@ -60,7 +61,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
-    <key>ConsoleFrameGitCommit</key>
+    <key>PokePadGitCommit</key>
     <string>${GIT_COMMIT}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
@@ -125,6 +126,9 @@ if [ "$SIGN_IDENTITY" = "-" ]; then
     tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
     RESET_NOTE=1
 fi
+# Les autorisations de l'ancien identifiant (ConsoleFrame) ne servent plus : on les retire des réglages.
+tccutil reset Accessibility "$OLD_BUNDLE_ID" >/dev/null 2>&1 || true
+tccutil reset ScreenCapture "$OLD_BUNDLE_ID" >/dev/null 2>&1 || true
 
 # Fait connaître l'app (et le type .deltaskin) au Finder.
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

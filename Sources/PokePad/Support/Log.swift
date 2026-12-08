@@ -3,7 +3,7 @@ import os
 
 /// Journal minimal : os.Logger + tampon circulaire en mémoire, repris dans le diagnostic.
 enum Log {
-    private static let logger = Logger(subsystem: "local.consoleframe.ConsoleFrame", category: "app")
+    private static let logger = Logger(subsystem: "local.pokepad.PokePad", category: "app")
     private static let lock = NSLock()
     private static var buffer: [String] = []
     private static let capacity = 80
