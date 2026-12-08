@@ -119,6 +119,12 @@ enum AX {
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     }
 
+    /// Met une application au premier plan (rend la main à l'app utilisée avant d'ouvrir la console).
+    static func makeFrontmost(pid: pid_t) {
+        let cfTrue: CFBoolean = kCFBooleanTrue
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, cfTrue)
+    }
+
     static func windowID(_ element: AXUIElement) -> CGWindowID? {
         var id: CGWindowID = 0
         let error = _AXUIElementGetWindow(element, &id)

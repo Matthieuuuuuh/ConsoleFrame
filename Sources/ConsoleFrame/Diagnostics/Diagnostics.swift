@@ -30,6 +30,7 @@ enum Diagnostics {
         add("--- Réglages ---")
         add("Mini console : largeur \(settings.miniWidth > 0 ? "\(settings.miniWidth) pt" : "auto (1/8 de l'écran)"), centre \(settings.miniCenter?.shortDescription ?? "coin inférieur droit")")
         add("Position : \(settings.windowMode.displayName)")
+        add("Console rangée en haut : \(controller.drawerDescription)")
         add("Résolution du jeu : \(settings.gameSize.displayName)")
         add("Coque : \(settings.shellChoice.storage) → \(controller.artwork.displayName)")
         let titleBarMode = settings.titleBarAuto ? "auto" : "manuelle"

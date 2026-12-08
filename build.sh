@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="ConsoleFrame"
 BUNDLE_ID="local.consoleframe.ConsoleFrame"
-VERSION="0.4.0"
+VERSION="0.5.0"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
@@ -20,6 +20,12 @@ echo "==> Assemblage de ${APP}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
+
+# Icône de l'app (dessin original : Resources/AppIcon.svg, déclinée en PNG dans AppIcon.iconset).
+if [ -d Resources/AppIcon.iconset ]; then
+    iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns" \
+        || echo "    (icône non générée : iconutil a échoué)"
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -38,6 +44,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>${APP_NAME}</string>
     <key>CFBundleDisplayName</key>
     <string>${APP_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

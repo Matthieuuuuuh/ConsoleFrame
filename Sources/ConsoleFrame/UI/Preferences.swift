@@ -6,7 +6,7 @@ struct PreferencesView: View {
     /// Hauteur de barre de titre mesurée sur ce Mac (passée par la fenêtre, calculée sur le fil principal).
     let measuredTitleBar: CGFloat
 
-    @AppStorage(SettingsKey.windowMode) private var windowMode = WindowMode.desktop.rawValue
+    @AppStorage(SettingsKey.windowMode) private var windowMode = WindowMode.drawer.rawValue
     @AppStorage(SettingsKey.titleBarAuto) private var titleBarAuto = true
     @AppStorage(SettingsKey.titleBarHeight) private var titleBarHeight = SettingsDefault.titleBarHeight
     @AppStorage(SettingsKey.overlap) private var overlap = SettingsDefault.overlap
@@ -15,7 +15,7 @@ struct PreferencesView: View {
     var body: some View {
         Form {
             Section("Utilisation") {
-                Text("La console affiche une copie réduite du jeu ; la vraie fenêtre de PokeMMO attend rangée dans un coin de l'écran. Clique sur la console puis joue au clavier. Pour la souris (connexion, menus), double-clique sur la console ou fais ⌃⌥⌘P : la vraie fenêtre apparaît au centre de l'écran ; elle se range quand tu passes à une autre app ou redouble-cliques. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
+                Text("La console affiche une copie du jeu ; la vraie fenêtre de PokeMMO attend rangée dans un coin de l'écran. Rangée en haut : clique sur l'onglet PokeMMO sous la barre des menus (ou ⌃⌥⌘C) pour ouvrir la console, clique à côté pour la refermer ; glisse l'onglet pour le déplacer. Clique sur la console puis joue au clavier. Pour la souris (connexion, menus), double-clique sur la console ou fais ⌃⌥⌘P : la vraie fenêtre apparaît au centre de l'écran ; elle se range quand tu passes à une autre app ou redouble-cliques. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -26,7 +26,7 @@ struct PreferencesView: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
-                Text("Flottante : la console reste devant tes autres apps ; quand tu travailles ailleurs, l'écran continue d'afficher le jeu grâce à une copie vidéo (autorisation « Enregistrement de l'écran »). Clique sur la console pour reprendre la main.\nPosée : la console se comporte comme une fenêtre normale et passe derrière les autres apps.")
+                Text("Rangée en haut : la console s'ouvre en grand depuis l'onglet et se referme dès que tu cliques ailleurs.\nFlottante : la console reste devant tes autres apps ; quand tu travailles ailleurs, l'écran continue d'afficher le jeu grâce à une copie vidéo (autorisation « Enregistrement de l'écran »). Clique sur la console pour reprendre la main.\nPosée : la console se comporte comme une fenêtre normale et passe derrière les autres apps.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

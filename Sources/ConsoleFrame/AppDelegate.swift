@@ -31,8 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menuController = StatusMenuController(controller: controller)
         self.menuController = menuController
 
-        hotKey = HotKey { [weak menuController] in
-            menuController?.toggleShell()
+        hotKey = HotKey { [weak controller] in
+            controller?.hotKeyToggle()
         }
         peekHotKey = HotKey(keyCode: UInt32(kVK_ANSI_P), id: 2, displayString: HotKey.peekDisplayString) { [weak controller] in
             controller?.togglePeek()

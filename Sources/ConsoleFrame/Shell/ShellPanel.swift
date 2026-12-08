@@ -4,7 +4,8 @@ import AppKit
 @MainActor
 protocol ShellViewDelegate: AnyObject {
     func shellMouseDown()
-    func shellDragged(by delta: CGSize)
+    /// Glisser en cours : décalage total de la souris depuis le clic (pas depuis l'événement précédent).
+    func shellDragged(by totalOffset: CGSize)
     func shellMouseUp(didDrag: Bool)
     /// Des fichiers (skins) ont été déposés sur la console.
     func shellReceivedFiles(_ urls: [URL])
@@ -44,6 +45,8 @@ final class ShellPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// La console peut glisser depuis le haut de l'écran (animation d'ouverture) : pas de recadrage par macOS.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Vue de la coque : dessine la coque, découpe le trou, gère clic et glisser.
@@ -199,11 +202,12 @@ final class ShellView: NSView {
         }
         guard let start = dragStartMouse else { return }
         let now = NSEvent.mouseLocation
-        let delta = CGSize(width: now.x - start.x, height: now.y - start.y)
-        if !didDrag && abs(delta.width) < 2 && abs(delta.height) < 2 { return }
+        // Décalage total depuis le clic : la console reste collée à la souris
+        // (additionner des petits décalages arrondis la faisait dériver).
+        let offset = CGSize(width: now.x - start.x, height: now.y - start.y)
+        if !didDrag && abs(offset.width) < 3 && abs(offset.height) < 3 { return }
         didDrag = true
-        dragStartMouse = now
-        delegate?.shellDragged(by: delta)
+        delegate?.shellDragged(by: offset)
     }
 
     override func mouseUp(with event: NSEvent) {

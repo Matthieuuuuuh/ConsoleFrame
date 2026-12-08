@@ -38,6 +38,9 @@ jobs:
       - name: Build (build.sh)
         run: ./build.sh
 
+      - name: Icône
+        run: test -s dist/ConsoleFrame.app/Contents/Resources/AppIcon.icns && ls -l dist/ConsoleFrame.app/Contents/Resources
+
       - name: Tests
         run: swift test
 

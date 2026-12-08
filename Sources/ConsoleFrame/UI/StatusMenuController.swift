@@ -52,21 +52,37 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let toggle = item("Afficher la console", #selector(toggleShell))
-        toggle.state = settings.shellVisible ? .on : .off
-        toggle.keyEquivalent = "c"
-        toggle.keyEquivalentModifierMask = [.control, .option, .command]
-        menu.addItem(toggle)
+        let drawerMode = controller.isDrawerMode
+        if drawerMode {
+            let open = item(controller.drawerOpen ? "Refermer la console" : "Ouvrir la console", #selector(hotKeyToggle))
+            open.keyEquivalent = "c"
+            open.keyEquivalentModifierMask = [.control, .option, .command]
+            open.isEnabled = controller.gameAvailable || !settings.shellVisible
+            menu.addItem(open)
+            let tabItem = item("Onglet en haut de l'écran", #selector(toggleShell))
+            tabItem.state = settings.shellVisible ? .on : .off
+            menu.addItem(tabItem)
+        } else {
+            let toggle = item("Afficher la console", #selector(toggleShell))
+            toggle.state = settings.shellVisible ? .on : .off
+            toggle.keyEquivalent = "c"
+            toggle.keyEquivalentModifierMask = [.control, .option, .command]
+            menu.addItem(toggle)
+        }
 
         let peek = item(controller.isPeeking ? "Ranger la vraie fenêtre du jeu" : "Montrer la vraie fenêtre (pour la souris)",
                         #selector(togglePeek))
         peek.keyEquivalent = "p"
         peek.keyEquivalentModifierMask = [.control, .option, .command]
-        peek.isEnabled = controller.panelIsVisible
+        peek.isEnabled = controller.gameAvailable
         menu.addItem(peek)
+        if drawerMode {
+            menu.addItem(disabled("Clic sur l'onglet : ouvrir · clic à côté de la console : refermer"))
+        }
         menu.addItem(disabled("Double-clic sur la console : montrer / ranger la vraie fenêtre"))
         menu.addItem(disabled("Taille : tire un coin de la console ou pince le trackpad dessus"))
-        menu.addItem(item("Taille par défaut (1/8 de l'écran)", #selector(resetMiniSize)))
+        menu.addItem(item(drawerMode ? "Taille par défaut (lisible)" : "Taille par défaut (1/8 de l'écran)",
+                          #selector(resetConsoleSize)))
         menu.addItem(.separator())
 
         // Mode de fenêtre
@@ -78,6 +94,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             modeMenu.addItem(entry)
         }
         modeMenu.addItem(.separator())
+        modeMenu.addItem(disabled("Rangée en haut : un onglet ouvre la console, un clic à côté la referme."))
         modeMenu.addItem(disabled("Flottante : reste devant tes apps, le jeu continue de s'y afficher."))
         modeMenu.addItem(disabled("Posée : se range derrière les apps comme une fenêtre normale."))
         menu.addItem(submenu("Position", modeMenu))
@@ -141,7 +158,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         findMenu.addItem(disabled("ou glisse-le sur la console."))
         menu.addItem(submenu("Trouver des skins", findMenu))
 
-        menu.addItem(item("Replacer la console", #selector(recenter)))
+        menu.addItem(item(drawerMode ? "Remettre l'onglet au milieu" : "Replacer la console", #selector(recenter)))
         menu.addItem(.separator())
 
         let prefs = item("Préférences…", #selector(showPreferences))
@@ -164,6 +181,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if !AccessibilityPermission.isTrusted { return "⚠︎ Autorisation d'accessibilité requise" }
         guard let target = controller.target else { return "\(settings.targetAppName) : introuvable" }
         let name = target.app.localizedName ?? settings.targetAppName
+        if controller.isDrawerMode && controller.gameAvailable {
+            return "\(name) : " + (controller.drawerOpen ? "console ouverte" : "rangé en haut de l'écran")
+        }
         if controller.panelIsVisible { return "\(name) : dans la console" }
         return "\(name) : détecté — console masquée (\(controller.lastHiddenReason))"
     }
@@ -217,8 +237,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         controller.togglePeek()
     }
 
-    @objc private func resetMiniSize() {
-        controller.resetMiniSize()
+    @objc private func hotKeyToggle() {
+        controller.hotKeyToggle()
+    }
+
+    @objc private func resetConsoleSize() {
+        controller.resetConsoleSize()
     }
 
     @objc private func openSkinSource(_ sender: NSMenuItem) {

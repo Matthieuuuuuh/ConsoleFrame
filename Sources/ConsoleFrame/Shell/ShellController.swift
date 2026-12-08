@@ -1,18 +1,21 @@
 import AppKit
 
-/// Cœur de l'app : la **mini console**.
-/// Une petite console posée sur le bureau affiche une copie vidéo réduite du jeu. La vraie fenêtre de PokeMMO
-/// garde une taille où son interface s'affiche en entier et attend rangée dans un coin de l'écran.
+/// Cœur de l'app : la console.
+/// La console affiche une copie vidéo réduite du jeu. La vraie fenêtre de PokeMMO garde une taille où son
+/// interface s'affiche en entier et attend rangée dans un coin de l'écran.
+/// Mode « rangée en haut » : un onglet sous la barre des menus ouvre la console (animation), un clic à côté la referme.
+/// Modes « posée » et « flottante » : une petite console reste sur le bureau.
 /// On joue au clavier (un clic sur la console met PokeMMO au premier plan). Pour la souris, la vraie fenêtre
 /// peut être montrée au centre de l'écran le temps de cliquer, puis elle se range.
 /// Aucune entrée n'est jamais envoyée au jeu : seule sa fenêtre est déplacée ou redimensionnée.
 @MainActor
-final class ShellController: NSObject, ShellViewDelegate {
+final class ShellController: NSObject, ShellViewDelegate, DrawerTabDelegate {
     private let settings: AppSettings
     private let panel: ShellPanel
     private let shellView: ShellView
     private let mover = GameWindowMover()
     let mirror: GameMirror
+    private let tab = DrawerTab()
 
     private(set) var target: GameTarget?
     private var observer: GameWindowObserver?
@@ -31,6 +34,8 @@ final class ShellController: NSObject, ShellViewDelegate {
     /// Vrai quand la console doit être affichée (jeu trouvé, visible, sur ce bureau).
     private var isShown = false
     private var isDragging = false
+    /// Origine de la console au début du glisser.
+    private var dragStartOrigin: CGPoint?
     private var isResizing = false
     private var resizeAnchor: (point: CGPoint, fraction: CGPoint)?
     private var liveWidth: CGFloat = 0
@@ -38,6 +43,15 @@ final class ShellController: NSObject, ShellViewDelegate {
     private var tickCount = 0
     private var syncWorkItem: DispatchWorkItem?
     private var timer: Timer?
+
+    /// Console ouverte depuis l'onglet du haut de l'écran.
+    private(set) var drawerOpen = false
+    private var isAnimatingDrawer = false
+    private var drawerAnimationID = 0
+    private var outsideClickMonitor: Any?
+    /// App utilisée avant l'ouverture de la console : elle reprend la main à la fermeture.
+    private var previousApp: NSRunningApplication?
+    private var tabDragStartX: CGFloat?
 
     /// Appelé quand l'état change (pour rafraîchir l'icône du menu).
     var onStateChange: (() -> Void)?
@@ -58,6 +72,7 @@ final class ShellController: NSObject, ShellViewDelegate {
         mirror.onVisibilityChange = { [weak self] _ in
             self?.updateScreenState()
         }
+        tab.delegate = self
     }
 
     // MARK: - Démarrage
@@ -94,6 +109,7 @@ final class ShellController: NSObject, ShellViewDelegate {
             Log.warn("Autorisation d'enregistrement de l'écran manquante : demande affichée")
             GameMirror.requestPermission()
         }
+        refreshTabIcon()
         refreshTarget()
         updateVisibility()
     }
@@ -102,6 +118,15 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     /// La copie vidéo du jeu n'est pas autorisée.
     var needsMirrorPermission: Bool { !GameMirror.hasPermission }
+
+    /// Mode « rangée en haut de l'écran » (onglet + console qui s'ouvre d'un clic).
+    var isDrawerMode: Bool { settings.windowMode == .drawer }
+
+    /// Jeu trouvé et affichable : la console peut être montrée.
+    var gameAvailable: Bool { isShown }
+
+    /// La fenêtre de la console doit être à l'écran.
+    private var consoleWanted: Bool { isShown && (!isDrawerMode || drawerOpen) }
 
     /// Hauteur de barre de titre de la vraie fenêtre (mesurée automatiquement ou réglée à la main).
     var effectiveTitleBar: CGFloat {
@@ -217,9 +242,10 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
     }
 
-    /// Écran de travail : celui de la console.
+    /// Écran de travail : celui de la console (ou de l'onglet en mode rangé).
     private var consoleScreen: NSScreen? {
-        ScreenGeometry.screen(containing: panel.frame.center) ?? miniScreen
+        if isDrawerMode { return tabScreen }
+        return ScreenGeometry.screen(containing: panel.frame.center) ?? miniScreen
     }
 
     /// Range la vraie fenêtre du jeu dans un coin de l'écran (presque entièrement hors de l'écran),
@@ -292,6 +318,7 @@ final class ShellController: NSObject, ShellViewDelegate {
     func beginPeek() {
         guard isShown, !isPeeking, let target, let frameAX = AX.frame(target.window),
               let frame = centeredGameFrame(size: frameAX.size) else { return }
+        if drawerOpen { closeDrawer(restoreFocus: false) }   // la console remonte, la vraie fenêtre apparaît
         isPeeking = true
         parkedGameFrame = nil
         Log.info("Vraie fenêtre montrée (souris)")
@@ -311,6 +338,7 @@ final class ShellController: NSObject, ShellViewDelegate {
         Log.info("Vraie fenêtre rangée")
         parkGame()
         updateOrdering()
+        if isDrawerMode && !drawerOpen { scheduleFocusRestore() }   // le jeu, rangé, ne garde pas le clavier
         updateScreenState()
         onStateChange?()
     }
@@ -334,10 +362,27 @@ final class ShellController: NSObject, ShellViewDelegate {
         return (area * canvasAspect).squareRoot().rounded()
     }
 
+    /// Largeur par défaut de la console ouverte depuis le haut : l'écran du jeu fait environ 80 % de la vraie
+    /// fenêtre (interface lisible), dans la limite de l'écran du Mac.
+    private func defaultDrawerWidth(for screen: NSScreen?) -> CGFloat {
+        let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        let realWidth = gameFrame.map { screenRect(forGameFrame: $0).width } ?? (settings.gameSize.width ?? 960)
+        let aspect = max(artwork.preferredAspect, 0.1)
+        let holeWidth = max(realWidth, 200) * 0.8
+        let canvas = artwork.geometry(holeSize: CGSize(width: holeWidth, height: holeWidth / aspect),
+                                      clearance: drawingClearance).canvasSize
+        guard canvas.width > 1, canvas.height > 1 else { return visible.width * 0.6 }
+        let maxWidth = visible.width * 0.96 + 2 * Self.shadowAllowance
+        let maxHeight = visible.height - 24 + 2 * Self.shadowAllowance
+        let k = min(1, maxWidth / canvas.width, maxHeight / canvas.height)
+        return (canvas.width * k).rounded()
+    }
+
     private func consoleWidth(for screen: NSScreen?) -> CGFloat {
         let visibleWidth = screen?.visibleFrame.width ?? 1728
-        let stored = settings.miniWidth
-        let width = stored > 0 ? stored : defaultConsoleWidth(for: screen)
+        let stored = isDrawerMode ? settings.drawerWidth : settings.miniWidth
+        let automatic = isDrawerMode ? defaultDrawerWidth(for: screen) : defaultConsoleWidth(for: screen)
+        let width = stored > 0 ? stored : automatic
         return min(max(width, Self.minimumWidth), visibleWidth + 2 * Self.shadowAllowance)
     }
 
@@ -353,9 +398,10 @@ final class ShellController: NSObject, ShellViewDelegate {
         return 0
     }
 
-    /// Place la console (taille et position mémorisées, coin inférieur droit par défaut).
+    /// Place la console (taille et position mémorisées, coin inférieur droit par défaut ;
+    /// en mode rangé, accrochée sous l'onglet du haut de l'écran).
     private func layoutConsole(force: Bool = false) {
-        let screen = miniScreen
+        let screen = isDrawerMode ? tabScreen : miniScreen
         let width = consoleWidth(for: screen)
         let holeSize = artwork.holeSize(forCanvasWidth: width, clearance: drawingClearance)
         if force || abs(geometry.holeRect.width - holeSize.width) > 0.5 || abs(geometry.holeRect.height - holeSize.height) > 0.5 {
@@ -363,31 +409,307 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
         let canvas = geometry.canvasSize
         let visible = screen?.visibleFrame ?? CGRect(origin: .zero, size: canvas)
-        let center = settings.miniCenter ?? CGPoint(x: visible.maxX - canvas.width / 2 + 8,
-                                                    y: visible.minY + canvas.height / 2 - 8)
-        var frame = CGRect(center: center, size: canvas)
-        // Ramène la console dans l'écran si elle en sort (écran débranché, changement de résolution…).
-        let body = frame.insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
-        frame = frame.offsetBy(dx: Self.shift(body.minX, body.maxX, visible.minX, visible.maxX),
-                               dy: Self.shift(body.minY, body.maxY, visible.minY, visible.maxY))
-        if !panel.frame.isClose(to: frame, tolerance: 0.25) {
+        var frame: CGRect
+        if isDrawerMode {
+            frame = drawerFrame(canvas: canvas, screen: screen)
+        } else {
+            let center = settings.miniCenter ?? CGPoint(x: visible.maxX - canvas.width / 2 + 8,
+                                                        y: visible.minY + canvas.height / 2 - 8)
+            frame = CGRect(center: center, size: canvas)
+            // Ramène la console dans l'écran si elle en sort (écran débranché, changement de résolution…).
+            let body = frame.insetBy(dx: Self.shadowAllowance, dy: Self.shadowAllowance)
+            frame = frame.offsetBy(dx: Self.shift(body.minX, body.maxX, visible.minX, visible.maxX),
+                                   dy: Self.shift(body.minY, body.maxY, visible.minY, visible.maxY))
+        }
+        if !isAnimatingDrawer && !panel.frame.isClose(to: frame, tolerance: 0.25) {
             panel.setFrame(frame, display: true)
         }
         updateMirror()
     }
 
-    /// « Replacer la console » : retour au coin inférieur droit de l'écran.
+    /// La marge d'ombre du haut de la console passe sous la barre des menus.
+    private static let drawerTopOverlap: CGFloat = 14
+
+    /// Cadre de la console ouverte : accrochée sous la barre des menus, centrée sous l'onglet.
+    private func drawerFrame(canvas: CGSize, screen: NSScreen?) -> CGRect {
+        let visible = screen?.visibleFrame ?? CGRect(origin: .zero, size: canvas)
+        let centerX = tab.isVisible ? tab.centerX : tabCenterX(on: screen)
+        var x = centerX - canvas.width / 2
+        x += Self.shift(x + Self.shadowAllowance, x + canvas.width - Self.shadowAllowance, visible.minX, visible.maxX)
+        let y = visible.maxY + Self.drawerTopOverlap - canvas.height
+        return CGRect(x: x.rounded(), y: y.rounded(), width: canvas.width, height: canvas.height)
+    }
+
+    /// « Replacer la console » : retour au coin inférieur droit de l'écran (ou onglet au milieu, sous l'encoche).
     func recenter() {
-        settings.miniCenter = nil
+        if isDrawerMode {
+            settings.tabCenterX = nil
+            placeTab()
+        } else {
+            settings.miniCenter = nil
+        }
         layoutConsole(force: true)
         parkedGameFrame = nil
         parkGame()
     }
 
-    /// Remet la console à sa taille automatique (environ 1/8 de l'écran).
-    func resetMiniSize() {
-        settings.miniWidth = 0
+    /// Remet la console à sa taille automatique.
+    func resetConsoleSize() {
+        if isDrawerMode { settings.drawerWidth = 0 } else { settings.miniWidth = 0 }
         layoutConsole(force: true)
+    }
+
+    // MARK: - Onglet du haut de l'écran et console qui s'ouvre
+
+    /// Écran de l'onglet : celui de la barre des menus, sauf si l'onglet a été placé sur un autre.
+    private var tabScreen: NSScreen? {
+        let screens = NSScreen.screens
+        if let x = settings.tabCenterX {
+            if let main = screens.first, main.frame.minX <= x, x < main.frame.maxX { return main }
+            if let other = screens.first(where: { $0.frame.minX <= x && x < $0.frame.maxX }) { return other }
+        }
+        return screens.first
+    }
+
+    private func clampTabX(_ x: CGFloat, on screen: NSScreen?) -> CGFloat {
+        guard let visible = screen?.visibleFrame else { return x }
+        let half = DrawerTab.hoverSize.width / 2 + 4
+        return min(max(x, visible.minX + half), visible.maxX - half)
+    }
+
+    private func tabCenterX(on screen: NSScreen?) -> CGFloat {
+        clampTabX(settings.tabCenterX ?? screen?.frame.midX ?? 0, on: screen)
+    }
+
+    private func placeTab() {
+        guard tabDragStartX == nil, let screen = tabScreen else { return }
+        tab.place(centerX: tabCenterX(on: screen), top: screen.visibleFrame.maxY)
+    }
+
+    private static let notFoundReason = "jeu introuvable"
+    private static let closedReason = "jeu fermé"
+
+    /// Onglet visible en mode rangé : jeu prêt, ou pas encore lancé (un clic le lance).
+    private func updateTab(hiddenReason reason: String?) {
+        let notRunning = reason == Self.notFoundReason || reason == Self.closedReason
+        let show = isDrawerMode && settings.shellVisible && AccessibilityPermission.isTrusted
+            && (reason == nil || notRunning)
+        if show {
+            tab.isAvailable = reason == nil
+            placeTab()
+            tab.show()
+        } else {
+            tab.hide()
+        }
+    }
+
+    /// Icône de l'onglet : celle de l'app PokeMMO installée (comme dans le Dock), sinon une manette.
+    private func refreshTabIcon() {
+        var url: URL?
+        if let bundleURL = target?.app.bundleURL, bundleURL.pathExtension == "app" { url = bundleURL }
+        if url == nil { url = Self.gameAppURL(named: settings.targetAppName) }
+        tab.icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+
+    /// Emplacement de l'app du jeu (dossier Applications).
+    static func gameAppURL(named name: String) -> URL? {
+        let paths = ["/Applications/\(name).app", NSHomeDirectory() + "/Applications/\(name).app"]
+        return paths.first(where: { FileManager.default.fileExists(atPath: $0) }).map { URL(fileURLWithPath: $0) }
+    }
+
+    /// Ouvre l'app du jeu (comme un clic sur son icône dans le Dock).
+    private func launchGame() {
+        guard let url = Self.gameAppURL(named: settings.targetAppName) else {
+            Log.warn("\(settings.targetAppName).app introuvable dans Applications : lance le jeu toi-même")
+            NSSound.beep()
+            return
+        }
+        Log.info("Lancement de \(url.lastPathComponent) depuis l'onglet")
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error { Log.warn("Lancement impossible : \(error.localizedDescription)") }
+        }
+    }
+
+    func drawerTabClicked() {
+        guard isShown else {
+            if target == nil { launchGame() }
+            return
+        }
+        toggleDrawer()
+    }
+
+    func drawerTabDragged(by offsetX: CGFloat, final: Bool) {
+        if tabDragStartX == nil { tabDragStartX = tab.centerX }
+        guard let start = tabDragStartX, let screen = tabScreen else { return }
+        let x = clampTabX(start + offsetX, on: screen)
+        tab.place(centerX: x, top: screen.visibleFrame.maxY)
+        if drawerOpen { layoutConsole() }
+        guard final else { return }
+        tabDragStartX = nil
+        settings.tabCenterX = x
+    }
+
+    /// ⌃⌥⌘C : en mode rangé, ouvre ou referme la console ; sinon l'affiche ou la masque.
+    func hotKeyToggle() {
+        guard isDrawerMode else {
+            settings.shellVisible.toggle()
+            return
+        }
+        if !settings.shellVisible {
+            settings.shellVisible = true
+            updateVisibility(forcePlacement: true)
+        }
+        toggleDrawer()
+    }
+
+    func toggleDrawer() {
+        drawerOpen ? closeDrawer(restoreFocus: true) : openDrawer()
+    }
+
+    /// Ouvre la console : elle descend du haut de l'écran, le jeu passe au premier plan (clavier).
+    func openDrawer() {
+        guard isDrawerMode, isShown, !drawerOpen, let target else { return }
+        if isPeeking {
+            isPeeking = false
+            parkedGameFrame = nil
+            parkGame()
+        }
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != target.pid,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            previousApp = front
+        }
+        drawerOpen = true
+        tab.isOpen = true
+        Log.info("Console ouverte depuis l'onglet")
+
+        // Annule une fermeture en cours, puis calcule la position finale.
+        drawerAnimationID += 1
+        let animationID = drawerAnimationID
+        isAnimatingDrawer = false
+        layoutConsole(force: true)
+        let shown = panel.frame
+        let hidden = drawerHiddenFrame(for: shown)
+        isAnimatingDrawer = true
+        panel.alphaValue = 0
+        panel.setFrame(hidden, display: false)
+        panel.level = .floating
+        panel.orderFrontRegardless()
+        syncToGame(force: true)
+        updateMirror()
+        updateScreenState()
+
+        AX.bringToFront(app: target.appElement, window: target.window)
+        if !gameIsFrontmost { target.app.activate(options: []) }
+
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.32
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+            panel.animator().setFrame(shown, display: true)
+            panel.animator().alphaValue = 1
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.drawerAnimationID == animationID else { return }
+                self.isAnimatingDrawer = false
+                self.panel.alphaValue = 1
+                if self.drawerOpen { self.layoutConsole() }
+            }
+        })
+        installOutsideClickMonitor()
+        onStateChange?()
+    }
+
+    /// Referme la console : elle remonte vers le haut de l'écran.
+    /// `restoreFocus` : l'app utilisée avant reprend le clavier (sinon le jeu, invisible, le garderait).
+    func closeDrawer(restoreFocus: Bool) {
+        guard drawerOpen else { return }
+        drawerOpen = false
+        tab.isOpen = false
+        removeOutsideClickMonitor()
+        Log.info("Console refermée")
+
+        drawerAnimationID += 1
+        let animationID = drawerAnimationID
+        if panel.isVisible {
+            isAnimatingDrawer = true
+            let hidden = drawerHiddenFrame(for: panel.frame)
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                panel.animator().setFrame(hidden, display: true)
+                panel.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.drawerAnimationID == animationID else { return }
+                    self.isAnimatingDrawer = false
+                    guard !self.drawerOpen else { return }
+                    self.panel.orderOut(nil)
+                    self.panel.alphaValue = 1
+                    self.updateMirror()
+                }
+            })
+        }
+        if restoreFocus { scheduleFocusRestore() }
+        onStateChange?()
+    }
+
+    /// Fermeture sans animation (jeu disparu, changement de mode).
+    private func dropDrawerState() {
+        guard drawerOpen || isAnimatingDrawer else { return }
+        drawerOpen = false
+        tab.isOpen = false
+        removeOutsideClickMonitor()
+        drawerAnimationID += 1
+        isAnimatingDrawer = false
+        panel.alphaValue = 1
+    }
+
+    /// Position de départ / d'arrivée de l'animation : juste au-dessus du haut de l'écran.
+    private func drawerHiddenFrame(for frame: CGRect) -> CGRect {
+        let top = (tabScreen?.frame.maxY ?? frame.maxY)
+        return CGRect(x: frame.minX, y: top + 2, width: frame.width, height: frame.height)
+    }
+
+    /// Si le jeu (invisible) a gardé le clavier après la fermeture, l'app d'avant reprend la main.
+    private func scheduleFocusRestore() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.drawerOpen, !self.isPeeking, self.gameIsFrontmost else { return }
+                if let previous = self.previousApp, !previous.isTerminated {
+                    AX.makeFrontmost(pid: previous.processIdentifier)
+                } else if let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first {
+                    AX.makeFrontmost(pid: finder.processIdentifier)
+                }
+            }
+        }
+    }
+
+    /// Clic en dehors de la console (dans une autre app ou sur le bureau) : elle se referme.
+    /// On regarde seulement où a lieu le clic ; il n'est ni modifié ni bloqué.
+    private func installOutsideClickMonitor() {
+        guard outsideClickMonitor == nil else { return }
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.outsideClick(at: NSEvent.mouseLocation)
+            }
+        }
+    }
+
+    private func removeOutsideClickMonitor() {
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+        outsideClickMonitor = nil
+    }
+
+    private func outsideClick(at point: CGPoint) {
+        guard drawerOpen, !panel.frame.contains(point), !tab.frame.contains(point) else { return }
+        closeDrawer(restoreFocus: true)
+    }
+
+    /// État de la console rangée, pour le diagnostic.
+    var drawerDescription: String {
+        guard isDrawerMode else { return "mode non utilisé" }
+        let tabState = tab.isVisible ? "onglet visible \(tab.frame.shortDescription)" : "onglet caché"
+        return "\(drawerOpen ? "ouverte" : "fermée"), \(tabState), largeur \(settings.drawerWidth > 0 ? "\(settings.drawerWidth) pt" : "auto")"
     }
 
     /// Message affiché dans l'écran tant que la copie du jeu n'est pas là.
@@ -440,6 +762,7 @@ final class ShellController: NSObject, ShellViewDelegate {
         parkedGameFrame = nil
         isPeeking = false
         lastSizeWarning = nil
+        refreshTabIcon()
         if let newTarget {
             Log.info("Jeu trouvé : \(newTarget.app.localizedName ?? "?") PID \(newTarget.pid), fenêtre \(newTarget.windowID.map { String($0) } ?? "?"), via \(newTarget.matchReason)")
             observer = GameWindowObserver(target: newTarget) { [weak self] event in
@@ -487,8 +810,8 @@ final class ShellController: NSObject, ShellViewDelegate {
     private func hiddenReason() -> String? {
         if !settings.shellVisible { return Self.userHiddenReason }
         if !AccessibilityPermission.isTrusted { return "autorisation d'accessibilité manquante" }
-        guard let target else { return "jeu introuvable" }
-        if target.app.isTerminated { return "jeu fermé" }
+        guard let target else { return Self.notFoundReason }
+        if target.app.isTerminated { return Self.closedReason }
         if target.app.isHidden { return "jeu masqué (⌘H)" }
         if AX.bool(target.window, kAXMinimizedAttribute) == true { return "fenêtre du jeu réduite" }
         if AX.bool(target.window, AX.fullScreenAttribute) == true { return "jeu en plein écran" }
@@ -501,8 +824,11 @@ final class ShellController: NSObject, ShellViewDelegate {
     private static let userHiddenReason = "masquée par l'utilisateur"
 
     func updateVisibility(forcePlacement: Bool = false) {
-        if let reason = hiddenReason() {
+        let reason = hiddenReason()
+        updateTab(hiddenReason: reason)
+        if let reason {
             isShown = false
+            dropDrawerState()
             if panel.isVisible { panel.orderOut(nil) }
             if mirror.isRunning { mirror.stop() }
             // Console masquée à la main : le jeu ne doit pas rester caché dans un coin.
@@ -514,13 +840,24 @@ final class ShellController: NSObject, ShellViewDelegate {
             }
             return
         }
-        let wasVisible = panel.isVisible
+        let wasShown = isShown
         isShown = true
-        if !wasVisible || forcePlacement {
-            if !wasVisible {
-                Log.info("Console affichée")
-                lastHiddenReason = ""
+        if !wasShown {
+            Log.info(isDrawerMode ? "Jeu prêt : console rangée en haut de l'écran" : "Console affichée")
+            lastHiddenReason = ""
+        }
+        if isDrawerMode && !drawerOpen {
+            // Console rangée : seul l'onglet est visible ; la vraie fenêtre reste dans son coin.
+            if panel.isVisible && !isAnimatingDrawer { panel.orderOut(nil) }
+            if !wasShown || forcePlacement {
+                parkGame()
+                syncToGame(force: true)
+                updateScreenState()
+                onStateChange?()
             }
+            return
+        }
+        if !panel.isVisible || forcePlacement || !wasShown {
             layoutConsole()
             parkGame()
             syncToGame(force: true)
@@ -538,8 +875,8 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     func updateOrdering() {
-        guard isShown else { return }
-        if settings.windowMode == .floating && !isPeeking {
+        guard consoleWanted else { return }
+        if (settings.windowMode == .floating || isDrawerMode) && !isPeeking {
             if panel.level != .floating { panel.level = .floating }
             panel.orderFrontRegardless()
         } else {
@@ -592,7 +929,7 @@ final class ShellController: NSObject, ShellViewDelegate {
             GameMirror.requestPermission()
             GameMirror.openSystemSettings()
         }
-        if settings.windowMode == .floating && !isPeeking && panel.level != .floating { panel.level = .floating }
+        if (settings.windowMode == .floating || isDrawerMode) && !isPeeking && panel.level != .floating { panel.level = .floating }
         panel.orderFrontRegardless()
         // Le jeu passe au premier plan : le clavier va directement à PokeMMO.
         AX.bringToFront(app: target.appElement, window: target.window)
@@ -601,13 +938,18 @@ final class ShellController: NSObject, ShellViewDelegate {
         }
     }
 
-    func shellDragged(by delta: CGSize) {
+    func shellDragged(by totalOffset: CGSize) {
+        guard !isDrawerMode else { return }     // rangée en haut : on déplace l'onglet, pas la console
+        if dragStartOrigin == nil { dragStartOrigin = panel.frame.origin }
+        guard let origin = dragStartOrigin else { return }
         isDragging = true
-        panel.setFrameOrigin(CGPoint(x: panel.frame.minX + delta.width, y: panel.frame.minY + delta.height))
+        panel.setFrameOrigin(CGPoint(x: (origin.x + totalOffset.width).rounded(),
+                                     y: (origin.y + totalOffset.height).rounded()))
     }
 
     func shellMouseUp(didDrag: Bool) {
-        guard didDrag else { return }
+        dragStartOrigin = nil
+        guard didDrag, !isDrawerMode else { return }
         isDragging = false
         settings.miniCenter = panel.frame.center
         // Nouvel écran ? La vraie fenêtre est rangée dans le coin de cet écran.
@@ -628,14 +970,17 @@ final class ShellController: NSObject, ShellViewDelegate {
         guard isShown else { return }
         isResizing = true
         let frame = panel.frame
-        resizeAnchor = (CGPoint(x: frame.minX + fraction.x * frame.width, y: frame.minY + fraction.y * frame.height), fraction)
+        // Rangée en haut : la console reste accrochée sous l'onglet (ancre en haut au milieu).
+        let anchor = isDrawerMode ? CGPoint(x: 0.5, y: 1) : fraction
+        resizeAnchor = (CGPoint(x: frame.minX + anchor.x * frame.width, y: frame.minY + anchor.y * frame.height), anchor)
         liveWidth = frame.width
     }
 
     func shellResized(toMouse point: CGPoint, final: Bool) {
         guard let anchor = resizeAnchor else { return }
         let aspect = geometry.canvasSize.width / max(geometry.canvasSize.height, 1)
-        let width = max(abs(point.x - anchor.point.x), abs(point.y - anchor.point.y) * aspect)
+        let xFactor: CGFloat = anchor.fraction.x == 0.5 ? 2 : 1     // ancre au milieu : la console grandit des deux côtés
+        let width = max(abs(point.x - anchor.point.x) * xFactor, abs(point.y - anchor.point.y) * aspect)
         applyConsoleWidth(width, anchor: anchor, final: final)
     }
 
@@ -644,7 +989,8 @@ final class ShellController: NSObject, ShellViewDelegate {
         if resizeAnchor == nil {
             isResizing = true
             let frame = panel.frame
-            resizeAnchor = (frame.center, CGPoint(x: 0.5, y: 0.5))
+            resizeAnchor = isDrawerMode ? (CGPoint(x: frame.midX, y: frame.maxY), CGPoint(x: 0.5, y: 1))
+                                        : (frame.center, CGPoint(x: 0.5, y: 0.5))
             liveWidth = frame.width
         }
         guard let anchor = resizeAnchor else { return }
@@ -679,8 +1025,13 @@ final class ShellController: NSObject, ShellViewDelegate {
         magnifyEndWork = nil
         resizeAnchor = nil
         isResizing = false
-        settings.miniWidth = frame.width
-        settings.miniCenter = frame.center
+        if isDrawerMode {
+            settings.drawerWidth = frame.width
+            layoutConsole()          // recale sous l'onglet
+        } else {
+            settings.miniWidth = frame.width
+            settings.miniCenter = frame.center
+        }
     }
 
     func shellReceivedFiles(_ urls: [URL]) {
@@ -691,11 +1042,13 @@ final class ShellController: NSObject, ShellViewDelegate {
 
     @objc private func workspaceAppActivated(_ note: Notification) {
         // Vraie fenêtre montrée : elle se range dès qu'on passe à une autre app.
-        if isPeeking, let target,
+        // Console ouverte depuis le haut : elle remonte quand une autre app passe au premier plan.
+        if isPeeking || drawerOpen, let target,
            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
            app.processIdentifier != target.pid,
            app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-            endPeek()
+            if isPeeking { endPeek() }
+            if drawerOpen { closeDrawer(restoreFocus: false) }
         }
         updateOrdering()
     }
@@ -707,11 +1060,13 @@ final class ShellController: NSObject, ShellViewDelegate {
     }
 
     @objc private func workspaceStateChanged(_ note: Notification) {
+        if note.name == NSWorkspace.activeSpaceDidChangeNotification { closeDrawer(restoreFocus: false) }
         updateVisibility(forcePlacement: false)
         updateOrdering()
     }
 
     @objc private func screensChanged(_ note: Notification) {
+        placeTab()
         layoutConsole(force: true)
         parkedGameFrame = nil
         parkGame()
@@ -727,9 +1082,13 @@ final class ShellController: NSObject, ShellViewDelegate {
             restoreGameWindow()
             setTarget(nil)
             refreshTarget()
+            refreshTabIcon()
         }
         if snapshot.windowMode != previous.windowMode {
             Log.info("Position : \(snapshot.windowMode.displayName)")
+            dropDrawerState()
+            if panel.isVisible { panel.orderOut(nil) }
+            layoutConsole(force: true)
         }
         if snapshot.shellChoice != previous.shellChoice || snapshot.titleBarAuto != previous.titleBarAuto
             || snapshot.titleBarManual != previous.titleBarManual || snapshot.overlap != previous.overlap {
@@ -751,7 +1110,7 @@ final class ShellController: NSObject, ShellViewDelegate {
             refreshTarget()                                     // toutes les 3 s : fenêtre toujours là ?
         }
         updateVisibility()
-        if panel.isVisible && !isDragging && !isResizing && !mover.isBusy {
+        if isShown && !isDragging && !isResizing && !isAnimatingDrawer && !mover.isBusy {
             syncToGame()                                        // filet de sécurité si une notification manque
             parkGame()                                          // la vraie fenêtre est-elle toujours rangée ?
             updateMirror()

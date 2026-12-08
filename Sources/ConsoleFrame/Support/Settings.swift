@@ -74,6 +74,8 @@ enum GameSize: String, CaseIterable {
 
 /// Comportement de la console par rapport aux autres fenêtres.
 enum WindowMode: String, CaseIterable {
+    /// Rangée en haut de l'écran : un onglet (icône de PokeMMO) ouvre la console, un clic à côté la referme.
+    case drawer
     /// Posée sur le bureau comme un widget : passe derrière les apps quand on clique ailleurs.
     case desktop
     /// Flottante au-dessus de toutes les apps (comme l'Aide-mémoire).
@@ -81,6 +83,7 @@ enum WindowMode: String, CaseIterable {
 
     var displayName: String {
         switch self {
+        case .drawer: return "Rangée en haut de l'écran (s'ouvre d'un clic)"
         case .desktop: return "Posée sur le bureau (comme un widget)"
         case .floating: return "Flottante au-dessus des apps"
         }
@@ -93,6 +96,9 @@ enum SettingsKey {
     static let miniWidth = "miniConsoleWidth"
     static let miniCenterX = "miniConsoleCenterX"
     static let miniCenterY = "miniConsoleCenterY"
+    static let drawerWidth = "drawerConsoleWidth"
+    static let tabCenterX = "drawerTabCenterX"
+    static let settingsVersion = "settingsVersion"
     static let windowMode = "windowMode"
     static let shellChoice = "shellChoice"
     static let titleBarAuto = "titleBarAuto"
@@ -116,8 +122,9 @@ final class AppSettings {
     private init() {
         defaults.register(defaults: [
             SettingsKey.gameSize: GameSize.w960.rawValue,
-            SettingsKey.windowMode: WindowMode.desktop.rawValue,
+            SettingsKey.windowMode: WindowMode.drawer.rawValue,
             SettingsKey.miniWidth: 0.0,
+            SettingsKey.drawerWidth: 0.0,
             SettingsKey.shellChoice: ShellChoice.builtin(.violet).storage,
             SettingsKey.titleBarAuto: true,
             SettingsKey.titleBarHeight: SettingsDefault.titleBarHeight,
@@ -129,6 +136,11 @@ final class AppSettings {
         for key in ["scale", "overlap", "alwaysOnTopFallback", "consoleMode", "clickThroughFallback",
                     "holeCenterX", "holeCenterY"] {
             defaults.removeObject(forKey: key)
+        }
+        // v0.5 : la console rangée en haut de l'écran devient le mode proposé (une seule fois).
+        if defaults.integer(forKey: SettingsKey.settingsVersion) < 5 {
+            defaults.set(WindowMode.drawer.rawValue, forKey: SettingsKey.windowMode)
+            defaults.set(5, forKey: SettingsKey.settingsVersion)
         }
     }
 
@@ -162,8 +174,23 @@ final class AppSettings {
         }
     }
 
+    /// Largeur de la console ouverte depuis le haut de l'écran (ombre comprise), 0 = taille automatique (lisible).
+    var drawerWidth: CGFloat {
+        get { CGFloat(max(defaults.double(forKey: SettingsKey.drawerWidth), 0)) }
+        set { defaults.set(Double(newValue), forKey: SettingsKey.drawerWidth) }
+    }
+
+    /// Position horizontale (centre) de l'onglet du haut de l'écran, nil = milieu de l'écran (sous l'encoche).
+    var tabCenterX: CGFloat? {
+        get { defaults.object(forKey: SettingsKey.tabCenterX) == nil ? nil : CGFloat(defaults.double(forKey: SettingsKey.tabCenterX)) }
+        set {
+            if let x = newValue { defaults.set(Double(x), forKey: SettingsKey.tabCenterX) }
+            else { defaults.removeObject(forKey: SettingsKey.tabCenterX) }
+        }
+    }
+
     var windowMode: WindowMode {
-        get { WindowMode(rawValue: defaults.string(forKey: SettingsKey.windowMode) ?? "") ?? .desktop }
+        get { WindowMode(rawValue: defaults.string(forKey: SettingsKey.windowMode) ?? "") ?? .drawer }
         set { defaults.set(newValue.rawValue, forKey: SettingsKey.windowMode) }
     }
 
