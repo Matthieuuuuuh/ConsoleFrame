@@ -1,15 +1,15 @@
 #!/bin/bash
-# Compile PokéPad en release, assemble dist/PokéPad.app et la signe (ad hoc par défaut).
-# (Avant la v0.9, l'app s'appelait ConsoleFrame : une ancienne copie installée est remplacée.)
+# Compile PokePad en release, assemble dist/PokePad.app et la signe (ad hoc par défaut).
+# (Anciens noms : ConsoleFrame jusqu'à la v0.8, « PokéPad » avec accent en v0.9-0.10 : une ancienne copie installée est remplacée.)
 # Option : CODESIGN_IDENTITY="Nom du certificat" ./build.sh  (garde l'autorisation d'accessibilité entre deux builds)
 # Option : UNIVERSAL=1 ./build.sh  (app universelle Apple Silicon + Intel, pour la version à télécharger)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PRODUCT="PokePad"               # produit SwiftPM
-APP_NAME="PokéPad"              # nom affiché (Finder, Dock, réglages de macOS)
+APP_NAME="PokePad"              # nom affiché (Finder, Dock, réglages de macOS)
 EXEC_NAME="PokePad"             # nom du programme (pkill -x PokePad)
-OLD_APP_NAME="ConsoleFrame"     # ancien nom (avant la v0.9)
+OLD_APP_NAMES=("ConsoleFrame" "PokéPad" "PokéPad")   # anciens noms (l'accent peut être écrit de deux façons)
 BUNDLE_ID="local.pokepad.PokePad"
 OLD_BUNDLE_ID="local.consoleframe.ConsoleFrame"   # avant la v0.11 (réglages repris au lancement)
 VERSION="0.11.0"
@@ -26,7 +26,8 @@ BIN_DIR="$(swift build -c release --show-bin-path ${ARCH_FLAGS[@]+"${ARCH_FLAGS[
 
 APP="dist/${APP_NAME}.app"
 echo "==> Assemblage de ${APP}"
-rm -rf "$APP" "dist/${OLD_APP_NAME}.app"
+rm -rf "$APP"
+for OLD_NAME in "${OLD_APP_NAMES[@]}"; do rm -rf "dist/${OLD_NAME}.app"; done
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/$PRODUCT" "$APP/Contents/MacOS/$EXEC_NAME"
 
@@ -140,13 +141,17 @@ if [ -s "$APP/Contents/Resources/AppIcon.icns" ]; then ICON_NOTE="OK"; else ICON
 # Une copie déjà installée dans /Applications est remplacée par cette version : sinon Spotlight,
 # le Launchpad et « Ouvrir au démarrage » continueraient de lancer l'ancienne (sans icône, par exemple).
 INSTALLED="/Applications/${APP_NAME}.app"
-OLD_INSTALLED="/Applications/${OLD_APP_NAME}.app"
-# Ancienne copie « ConsoleFrame » : remplacée par « PokéPad » (même app, nouveau nom).
-if [ -d "$OLD_INSTALLED" ]; then
-    [ -x "$LSREGISTER" ] && "$LSREGISTER" -u "$OLD_INSTALLED" >/dev/null 2>&1 || true
-    [ ! -d "$INSTALLED" ] && mkdir -p "$INSTALLED" && RENAMED_NOTE=1
-    rm -rf "$OLD_INSTALLED"
-fi
+# Anciennes copies (« ConsoleFrame », « PokéPad ») : remplacées par « PokePad » (même app, nouveau nom).
+for OLD_NAME in "${OLD_APP_NAMES[@]}"; do
+    OLD_INSTALLED="/Applications/${OLD_NAME}.app"
+    [ "$OLD_INSTALLED" = "$INSTALLED" ] && continue
+    if [ -d "$OLD_INSTALLED" ]; then
+        [ -x "$LSREGISTER" ] && "$LSREGISTER" -u "$OLD_INSTALLED" >/dev/null 2>&1 || true
+        [ ! -d "$INSTALLED" ] && mkdir -p "$INSTALLED"
+        rm -rf "$OLD_INSTALLED"
+        RENAMED_NOTE="${RENAMED_NOTE:+${RENAMED_NOTE}, }${OLD_NAME}"
+    fi
+done
 if [ -d "$INSTALLED" ]; then
     if rm -rf "$INSTALLED" && ditto "$APP" "$INSTALLED"; then
         touch "$INSTALLED"
@@ -162,7 +167,7 @@ echo "    Version ${VERSION} (build ${BUILD_NUMBER}, commit ${GIT_COMMIT})"
 echo "    Processeurs : $(lipo -archs "$APP/Contents/MacOS/$EXEC_NAME" 2>/dev/null || echo '?')"
 echo "    Icône : ${ICON_NOTE}"
 [ -n "${INSTALLED_NOTE:-}" ] && echo "    Copie dans Applications : ${INSTALLED_NOTE}"
-[ -n "${RENAMED_NOTE:-}" ] && echo "    (l'ancienne « ConsoleFrame » des Applications a été remplacée par « ${APP_NAME} »)"
+[ -n "${RENAMED_NOTE:-}" ] && echo "    Ancienne app retirée des Applications : ${RENAMED_NOTE} (remplacée par ${APP_NAME})"
 if [ "${RESET_NOTE:-0}" = "1" ]; then
     echo ""
     echo "    Autorisations remises à zéro (build signé ad hoc)."

@@ -96,7 +96,7 @@ final class PreferencesWindowController {
         if window == nil {
             let hosting = NSHostingController(rootView: PreferencesView(measuredTitleBar: TitleBar.standardHeight))
             let window = NSWindow(contentViewController: hosting)
-            window.title = "Préférences de PokéPad"
+            window.title = "Préférences de PokePad"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()

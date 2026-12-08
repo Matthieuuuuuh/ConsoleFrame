@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingSkinURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Log.info("PokéPad démarre (\(Bundle.main.bundleIdentifier ?? "sans bundle"))")
+        Log.info("PokePad démarre (\(Bundle.main.bundleIdentifier ?? "sans bundle"))")
         let controller = ShellController()
         self.controller = controller
         let menuController = StatusMenuController(controller: controller)

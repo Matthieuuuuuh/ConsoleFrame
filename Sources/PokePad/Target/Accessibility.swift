@@ -28,7 +28,7 @@ enum AccessibilityPermission {
     }
 }
 
-/// Petites aides autour d'AXUIElement. PokéPad ne fait que lire des attributs de fenêtre,
+/// Petites aides autour d'AXUIElement. PokePad ne fait que lire des attributs de fenêtre,
 /// écrire position/taille, et mettre la fenêtre au premier plan.
 enum AX {
     static let fullScreenAttribute = "AXFullScreen"

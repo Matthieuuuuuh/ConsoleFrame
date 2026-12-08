@@ -13,7 +13,7 @@ enum Diagnostics {
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         let commit = bundle.object(forInfoDictionaryKey: "PokePadGitCommit") as? String ?? "?"
 
-        add("=== PokéPad — diagnostic ===")
+        add("=== PokePad — diagnostic ===")
         add("Date : \(ISO8601DateFormatter().string(from: Date()))")
         add("Version : \(version) (build \(build), commit \(commit))")
         add("macOS : \(ProcessInfo.processInfo.operatingSystemVersionString)")
@@ -28,7 +28,7 @@ enum Diagnostics {
         let iconPath = bundle.bundleURL.appendingPathComponent("Contents/Resources/AppIcon.icns").path
         let iconBytes = (try? FileManager.default.attributesOfItem(atPath: iconPath))?[.size] as? Int
         add("Icône de l'app : \(iconBytes.map { "présente (\($0 / 1024) Ko)" } ?? "ABSENTE")")
-        let installed = "/Applications/PokéPad.app"
+        let installed = "/Applications/PokePad.app"
         if FileManager.default.fileExists(atPath: installed) {
             let installedVersion = Bundle(path: installed)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
             add("Copie dans /Applications : version \(installedVersion)\(installed == bundle.bundlePath ? " (c'est celle-ci)" : "")")

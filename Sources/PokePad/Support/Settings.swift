@@ -61,7 +61,7 @@ enum GameSize: String, CaseIterable {
         }
     }
 
-    /// Vrai si PokéPad redimensionne la fenêtre du jeu.
+    /// Vrai si PokePad redimensionne la fenêtre du jeu.
     var resizesGame: Bool { self != .follow }
 
     /// Les trois zooms du menu (les autres valeurs sont dans les Préférences).
@@ -198,7 +198,7 @@ final class AppSettings {
     }
 
     /// v0.11 : nouvel identifiant d'app. On recopie les réglages de ConsoleFrame (taille, zoom, coque…)
-    /// sans écraser ceux déjà choisis dans PokéPad. Une seule fois.
+    /// sans écraser ceux déjà choisis dans PokePad. Une seule fois.
     private func migrateLegacyDefaults() {
         guard !defaults.bool(forKey: Self.migratedKey) else { return }
         defaults.set(true, forKey: Self.migratedKey)

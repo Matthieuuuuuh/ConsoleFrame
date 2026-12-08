@@ -41,7 +41,7 @@ final class ShellPanel: NSPanel {
         isReleasedWhenClosed = false
         animationBehavior = .none
         collectionBehavior = [.moveToActiveSpace, .ignoresCycle]
-        title = "PokéPad"
+        title = "PokePad"
     }
 
     override var canBecomeKey: Bool { false }

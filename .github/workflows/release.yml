@@ -27,19 +27,19 @@ jobs:
 
       - name: Vérifications
         run: |
-          archs="$(lipo -archs dist/PokéPad.app/Contents/MacOS/PokePad)"
+          archs="$(lipo -archs dist/PokePad.app/Contents/MacOS/PokePad)"
           echo "Processeurs : $archs"
           [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
-          test -s dist/PokéPad.app/Contents/Resources/AppIcon.icns
-          codesign --verify --verbose=2 dist/PokéPad.app
+          test -s dist/PokePad.app/Contents/Resources/AppIcon.icns
+          codesign --verify --verbose=2 dist/PokePad.app
 
       - name: Image disque (.dmg) et zip
         run: |
           mkdir -p dmg
-          ditto dist/PokéPad.app dmg/PokéPad.app
+          ditto dist/PokePad.app dmg/PokePad.app
           ln -s /Applications dmg/Applications
-          hdiutil create -volname PokéPad -srcfolder dmg -ov -format UDZO dist/PokePad.dmg
-          (cd dist && ditto -c -k --keepParent PokéPad.app PokePad.zip)
+          hdiutil create -volname PokePad -srcfolder dmg -ov -format UDZO dist/PokePad.dmg
+          (cd dist && ditto -c -k --keepParent PokePad.app PokePad.zip)
           ls -l dist
 
       - name: Page de téléchargement
@@ -49,9 +49,9 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # Version créée à la main sur le site (bouton « Publish release ») : on y ajoute l'app et le mode d'emploi.
             gh release upload "$GITHUB_REF_NAME" dist/PokePad.dmg dist/PokePad.zip --clobber
-            gh release edit "$GITHUB_REF_NAME" --title "PokéPad ${GITHUB_REF_NAME#v}" \
+            gh release edit "$GITHUB_REF_NAME" --title "PokePad ${GITHUB_REF_NAME#v}" \
               --notes-file .github/release-notes.md
           else
             gh release create "$GITHUB_REF_NAME" dist/PokePad.dmg dist/PokePad.zip \
-              --title "PokéPad ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+              --title "PokePad ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
           fi

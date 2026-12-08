@@ -14,10 +14,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         self.controller = controller
         super.init()
         if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "PokéPad")
+            let image = NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "PokePad")
             image?.isTemplate = true
             button.image = image
-            button.toolTip = "PokéPad"
+            button.toolTip = "PokePad"
             // Clic gauche : ouvrir / refermer la console (mode rangé) ; clic droit : le menu.
             button.target = self
             button.action = #selector(statusItemClicked(_:))
@@ -74,13 +74,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             }
             button.toolTip = clickOpensConsole
                 ? "PokeMMO : clic pour ouvrir / refermer la console · clic droit : menu"
-                : "PokéPad : clic pour le menu"
+                : "PokePad : clic pour le menu"
         } else {
             let symbol = missingAccess ? "exclamationmark.triangle" : "gamecontroller"
-            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "PokéPad")
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "PokePad")
             image?.isTemplate = true
             button.image = image
-            button.toolTip = missingAccess ? "PokéPad : autorisation manquante (ouvre le menu)" : "PokéPad"
+            button.toolTip = missingAccess ? "PokePad : autorisation manquante (ouvre le menu)" : "PokePad"
         }
         button.highlight(controller.drawerOpen)
     }
@@ -243,7 +243,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(login)
 
         menu.addItem(.separator())
-        let quit = item("Quitter PokéPad", #selector(quit))
+        let quit = item("Quitter PokePad", #selector(quit))
         quit.keyEquivalent = "q"
         menu.addItem(quit)
     }
@@ -391,7 +391,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             Log.error("Ouverture au démarrage : \(error.localizedDescription)")
             let alert = NSAlert()
             alert.messageText = "Impossible de modifier l'ouverture au démarrage"
-            alert.informativeText = error.localizedDescription + "\n\nAstuce : place PokéPad dans le dossier Applications."
+            alert.informativeText = error.localizedDescription + "\n\nAstuce : place PokePad dans le dossier Applications."
             NSApp.activate()
             alert.runModal()
         }
