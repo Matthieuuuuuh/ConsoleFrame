@@ -58,18 +58,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         toggle.keyEquivalentModifierMask = [.control, .option, .command]
         menu.addItem(toggle)
 
-        // Affichage : mini console ou grand écran
-        for mode in ConsoleMode.allCases {
-            let entry = item(mode.displayName, #selector(chooseConsoleMode(_:)))
-            entry.representedObject = mode.rawValue
-            entry.state = settings.consoleMode == mode ? .on : .off
-            menu.addItem(entry)
-        }
-        menu.addItem(disabled("Double-clic sur la console pour passer de l'un à l'autre"))
+        let peek = item(controller.isPeeking ? "Ranger la vraie fenêtre du jeu" : "Montrer la vraie fenêtre (pour la souris)",
+                        #selector(togglePeek))
+        peek.keyEquivalent = "p"
+        peek.keyEquivalentModifierMask = [.control, .option, .command]
+        peek.isEnabled = controller.panelIsVisible
+        menu.addItem(peek)
+        menu.addItem(disabled("Double-clic sur la console : montrer / ranger la vraie fenêtre"))
         menu.addItem(disabled("Taille : tire un coin de la console ou pince le trackpad dessus"))
-        if settings.consoleMode == .mini {
-            menu.addItem(item("Mini console : taille par défaut (1/8 de l'écran)", #selector(resetMiniSize)))
-        }
+        menu.addItem(item("Taille par défaut (1/8 de l'écran)", #selector(resetMiniSize)))
         menu.addItem(.separator())
 
         // Mode de fenêtre
@@ -99,12 +96,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             sizeMenu.addItem(disabled("Fenêtre PokeMMO actuelle : \(Int(frame.width))×\(Int(frame.height)) pt"))
         }
         sizeMenu.addItem(.separator())
-        sizeMenu.addItem(disabled("Taille de la vraie fenêtre de PokeMMO (grand écran,"))
-        sizeMenu.addItem(disabled("et résolution de la copie en mini console)."))
-        menu.addItem(submenu("Taille du jeu", sizeMenu))
-        if controller.consoleOverflowsScreen && settings.gameSize != .fit {
-            menu.addItem(item("⚠︎ La console dépasse de l'écran : l'ajuster", #selector(fitToScreen)))
-        }
+        sizeMenu.addItem(disabled("Taille de la vraie fenêtre de PokeMMO, copiée dans la console."))
+        sizeMenu.addItem(disabled("Plus elle est petite, plus l'interface du jeu paraît grande."))
+        menu.addItem(submenu("Résolution du jeu", sizeMenu))
 
         // Coque : skins de la communauté d'abord, coques intégrées en secours
         let shellMenu = NSMenu()
@@ -219,17 +213,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         settings.gameSize = size
     }
 
-    @objc private func chooseConsoleMode(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let mode = ConsoleMode(rawValue: raw) else { return }
-        settings.consoleMode = mode
+    @objc func togglePeek() {
+        controller.togglePeek()
     }
 
     @objc private func resetMiniSize() {
         controller.resetMiniSize()
-    }
-
-    @objc private func fitToScreen() {
-        settings.gameSize = .fit
     }
 
     @objc private func openSkinSource(_ sender: NSMenuItem) {

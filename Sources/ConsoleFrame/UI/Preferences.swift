@@ -1,29 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// Préférences : mode, réglage fin du placement et solutions de repli.
+/// Préférences : utilisation, position de la console, réglage fin de la copie et app cible.
 struct PreferencesView: View {
     /// Hauteur de barre de titre mesurée sur ce Mac (passée par la fenêtre, calculée sur le fil principal).
     let measuredTitleBar: CGFloat
 
-    @AppStorage(SettingsKey.consoleMode) private var consoleMode = ConsoleMode.mini.rawValue
     @AppStorage(SettingsKey.windowMode) private var windowMode = WindowMode.desktop.rawValue
     @AppStorage(SettingsKey.titleBarAuto) private var titleBarAuto = true
     @AppStorage(SettingsKey.titleBarHeight) private var titleBarHeight = SettingsDefault.titleBarHeight
     @AppStorage(SettingsKey.overlap) private var overlap = SettingsDefault.overlap
-    @AppStorage(SettingsKey.clickThroughFallback) private var clickThroughFallback = false
     @AppStorage(SettingsKey.targetAppName) private var targetAppName = SettingsDefault.targetAppName
 
     var body: some View {
         Form {
-            Section("Affichage") {
-                Picker("Console", selection: $consoleMode) {
-                    ForEach(ConsoleMode.allCases, id: \.rawValue) { mode in
-                        Text(mode.displayName).tag(mode.rawValue)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                Text("Mini console : une petite console (environ 1/8 de l'écran) affiche une copie réduite du jeu, l'interface de PokeMMO en entier. La vraie fenêtre attend rangée dans un coin de l'écran. Clique sur la console puis joue au clavier. Double-clic : grand écran, pour te servir de la souris dans le jeu. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
+            Section("Utilisation") {
+                Text("La console affiche une copie réduite du jeu ; la vraie fenêtre de PokeMMO attend rangée dans un coin de l'écran. Clique sur la console puis joue au clavier. Pour la souris (connexion, menus), double-clique sur la console ou fais ⌃⌥⌘P : la vraie fenêtre apparaît au centre de l'écran ; elle se range quand tu passes à une autre app ou redouble-cliques. Pour la taille, tire un coin de la console ou pince le trackpad dessus.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -61,12 +53,6 @@ struct PreferencesView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Solutions de repli") {
-                Toggle("Passage des clics par suivi de la souris", isOn: $clickThroughFallback)
-                Text("À activer si un clic dans l'écran de la console n'arrive pas au jeu. S'active tout seul si ConsoleFrame détecte le problème.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
             Section("Avancé") {
                 TextField("Application cible", text: $targetAppName)
                 Text("Nom de l'app (ou du titre de fenêtre) à placer dans la console. « PokeMMO » par défaut ; mets « TextEdit » pour tester sans le jeu.")
@@ -80,7 +66,6 @@ struct PreferencesView: View {
                     titleBarAuto = true
                     titleBarHeight = SettingsDefault.titleBarHeight
                     overlap = SettingsDefault.overlap
-                    clickThroughFallback = false
                     targetAppName = SettingsDefault.targetAppName
                 }
             }

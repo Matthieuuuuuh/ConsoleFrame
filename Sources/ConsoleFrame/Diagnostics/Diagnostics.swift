@@ -28,19 +28,16 @@ enum Diagnostics {
 
         add()
         add("--- Réglages ---")
-        add("Affichage : \(settings.consoleMode.displayName)")
         add("Mini console : largeur \(settings.miniWidth > 0 ? "\(settings.miniWidth) pt" : "auto (1/8 de l'écran)"), centre \(settings.miniCenter?.shortDescription ?? "coin inférieur droit")")
         add("Position : \(settings.windowMode.displayName)")
-        add("Taille de l'écran : \(settings.gameSize.displayName)")
+        add("Résolution du jeu : \(settings.gameSize.displayName)")
         add("Coque : \(settings.shellChoice.storage) → \(controller.artwork.displayName)")
         let titleBarMode = settings.titleBarAuto ? "auto" : "manuelle"
         add("Barre de titre : \(controller.effectiveTitleBar) pt (\(titleBarMode) ; mesurée \(TitleBar.standardHeight) pt, manuelle \(settings.titleBarManual) pt)")
         add("Recouvrement : \(settings.overlap) pt")
-        add("Repli clics (suivi de la souris) : \(settings.clickThroughFallback ? "oui" : "non")\(controller.clickFallbackAutoEnabled ? " (activé automatiquement)" : "")")
         add("Autorisation Enregistrement de l'écran : \(GameMirror.hasPermission ? "ACCORDÉE" : "non accordée")")
         add("Console affichée (réglage) : \(settings.shellVisible ? "oui" : "non")")
         add("App cible : « \(settings.targetAppName) »")
-        add("Centre du trou mémorisé : \(settings.holeCenter?.shortDescription ?? "aucun")")
 
         add()
         add("--- Écrans (repère AppKit) ---")
@@ -65,7 +62,8 @@ enum Diagnostics {
         }
         add("Refus de taille : \(controller.lastSizeWarning ?? "aucun")")
         add("Jeu rangé dans le coin (AppKit) : \(controller.parkedGameFrame?.shortDescription ?? "non")")
-        add("Copie vidéo (mode flottant) : \(controller.mirrorStatus)")
+        add("Vraie fenêtre montrée pour la souris : \(controller.isPeeking ? "oui" : "non")")
+        add("Copie vidéo : \(controller.mirrorStatus)")
 
         add()
         add("--- Jeu ---")

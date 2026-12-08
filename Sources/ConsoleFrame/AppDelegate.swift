@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 @main
 enum ConsoleFrameMain {
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: ShellController?
     private var menuController: StatusMenuController?
     private var hotKey: HotKey?
+    private var peekHotKey: HotKey?
     private var permissionTimer: Timer?
     /// Fichiers .deltaskin ouverts avant la fin du démarrage (double-clic dans le Finder).
     private var pendingSkinURLs: [URL] = []
@@ -31,6 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         hotKey = HotKey { [weak menuController] in
             menuController?.toggleShell()
+        }
+        peekHotKey = HotKey(keyCode: UInt32(kVK_ANSI_P), id: 2, displayString: HotKey.peekDisplayString) { [weak controller] in
+            controller?.togglePeek()
         }
 
         if AccessibilityPermission.isTrusted {

@@ -6,11 +6,9 @@ protocol ShellViewDelegate: AnyObject {
     func shellMouseDown()
     func shellDragged(by delta: CGSize)
     func shellMouseUp(didDrag: Bool)
-    /// Un clic est arrivé dans le trou : le passage des clics par transparence ne fonctionne pas.
-    func shellReceivedClickInHole()
     /// Des fichiers (skins) ont été déposés sur la console.
     func shellReceivedFiles(_ urls: [URL])
-    /// Double-clic sur la console : passer de la mini console au grand écran et inversement.
+    /// Double-clic sur la console : montrer ou ranger la vraie fenêtre du jeu.
     func shellDoubleClicked()
     /// Début d'un redimensionnement par un coin. `anchor` : coin opposé, en fraction de la console (0…1).
     func shellResizeBegan(anchor: CGPoint)
@@ -22,7 +20,6 @@ protocol ShellViewDelegate: AnyObject {
 
 /// Fenêtre de la coque : sans bordure, transparente, non activante (ne vole jamais le focus clavier).
 final class ShellPanel: NSPanel {
-    /// Vue de la coque, pour détecter un clic arrivé dans le trou.
     weak var shellView: ShellView?
 
     init(shellFrame: NSRect) {
@@ -47,16 +44,6 @@ final class ShellPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-
-    /// Si un clic arrive dans le trou, c'est que la transparence ne laisse pas passer les clics.
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown || event.type == .rightMouseDown,
-           let view = shellView, view.isInHole(windowPoint: event.locationInWindow) {
-            view.delegate?.shellReceivedClickInHole()
-            return
-        }
-        super.sendEvent(event)
-    }
 }
 
 /// Vue de la coque : dessine la coque, découpe le trou, gère clic et glisser.
@@ -67,11 +54,10 @@ final class ShellView: NSView {
     var geometry: ShellGeometry? { didSet { needsDisplay = true } }
     var clearance = Clearance(titleBar: 28, overlap: 8) { didSet { needsDisplay = true } }
 
-    /// Vrai quand la copie vidéo du jeu est affichée dans l'écran (mode flottant, jeu en arrière-plan).
-    /// Un clic dans l'écran sert alors à reprendre la main sur le vrai jeu.
+    /// Vrai quand la copie vidéo du jeu est affichée dans l'écran.
     var mirrorIsVisible = false
 
-    /// Mini console : l'écran est opaque (noir, avec un message éventuel) au lieu d'être un trou.
+    /// L'écran est opaque (noir, avec un message éventuel, sous la copie du jeu) au lieu d'être un trou.
     var holeIsOpaque = false { didSet { if holeIsOpaque != oldValue { needsDisplay = true } } }
     var holeMessage: String? { didSet { if holeMessage != oldValue { needsDisplay = true } } }
 
@@ -238,12 +224,5 @@ final class ShellView: NSView {
     override func magnify(with event: NSEvent) {
         let final = event.phase == .ended || event.phase == .cancelled
         delegate?.shellMagnified(by: event.magnification, final: final)
-    }
-
-    /// Détecte un clic reçu dans le trou (la transparence n'a pas laissé passer le clic).
-    func isInHole(windowPoint: NSPoint) -> Bool {
-        guard !holeCapturesClicks, let geometry else { return false }
-        let local = convert(windowPoint, from: nil)
-        return geometry.holeRect.insetBy(dx: 3, dy: 3).contains(local)
     }
 }

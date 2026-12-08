@@ -1,8 +1,8 @@
 # ConsoleFrame
 
-Petite app de barre des menus pour macOS (14 ou plus récent). Elle pose une **coque de console portable horizontale** autour de la vraie fenêtre de **PokeMMO**. On joue normalement dans l'écran de la console.
+Petite app de barre des menus pour macOS (14 ou plus récent). Elle affiche **PokeMMO** dans une petite **console portable horizontale** (environ 1/8 de l'écran) posée sur ton bureau ou flottant au-dessus de tes apps. On joue au clavier dans la console.
 
-ConsoleFrame ne fait que **déplacer** (et, si tu le demandes, **redimensionner**) la fenêtre du jeu, dessiner la coque autour et, en mode flottant, **afficher une copie vidéo** de la fenêtre (comme un logiciel de capture). Elle ne modifie pas le jeu, n'injecte rien, ne lit pas sa mémoire et ne simule aucune touche ni aucun clic.
+ConsoleFrame ne fait que **déplacer** et **redimensionner** la fenêtre du jeu, dessiner la coque et **afficher une copie vidéo** de la fenêtre dans la console (comme un logiciel de capture). Elle ne modifie pas le jeu, n'injecte rien, ne lit pas sa mémoire et ne simule aucune touche ni aucun clic.
 
 ## Installation
 
@@ -41,64 +41,55 @@ Pour éviter de recommencer à chaque fois (facultatif) : crée un certificat au
 
 ## Autorisation « Enregistrement de l'écran »
 
-La **mini console** (et le mode **Flottante** en grand écran) affiche une copie vidéo du jeu. macOS demande alors l'autorisation **Enregistrement de l'écran et de l'audio système** : active ConsoleFrame dans **Réglages Système → Confidentialité et sécurité**, puis relance l'app si macOS le propose. Seule la fenêtre de PokeMMO est capturée, rien n'est enregistré ni envoyé. macOS peut redemander cette autorisation de temps en temps, et après chaque recompilation (comme pour l'accessibilité).
-
-Seul le grand écran posé sur le bureau s'en passe.
+La console affiche une copie vidéo du jeu. macOS demande donc l'autorisation **Enregistrement de l'écran et de l'audio système** : active ConsoleFrame dans **Réglages Système → Confidentialité et sécurité**, puis relance l'app si macOS le propose. Seule la fenêtre de PokeMMO est capturée, rien n'est enregistré ni envoyé. macOS peut redemander cette autorisation de temps en temps, et après chaque recompilation (comme pour l'accessibilité).
 
 ## Utilisation
 
 1. Lance PokeMMO, puis ConsoleFrame (icône de manette dans la barre des menus).
-2. Une **mini console** (environ 1/8 de l'écran) apparaît en bas à droite de l'écran, comme une console posée sur le bureau. Elle affiche une **copie réduite du jeu**, avec l'interface de PokeMMO en entier.
+2. La **console** (environ 1/8 de l'écran) apparaît en bas à droite de l'écran. Son écran affiche le jeu en entier, interface comprise.
 3. Pour jouer :
    - **un clic sur la console** met PokeMMO au premier plan : **le clavier commande le jeu** ;
    - **glisser** la console la déplace ;
    - **tirer un coin** de la console, ou **pincer le trackpad** dessus, change sa taille ;
-   - **double-clic** sur la console : **grand écran**, avec la vraie fenêtre du jeu dans la console, pour te servir **de la souris** (connexion, menus, chat). Double-clic sur la coque pour revenir à la mini console.
+   - **double-clic** sur la console, ou **⌃⌥⌘P** (partout) : la **vraie fenêtre de PokeMMO** apparaît au milieu de l'écran, pour te servir **de la souris** (connexion, menus, chat). Elle se range toute seule dès que tu passes à une autre app ; tu peux aussi la ranger par un nouveau double-clic sur la console ou par **⌃⌥⌘P**.
 
 ### Comment ça marche
 
-L'interface de PokeMMO ne sait pas rétrécir : dans une petite fenêtre, elle est coupée. En mini console, la vraie fenêtre de PokeMMO garde donc une taille confortable et attend **rangée dans un coin de l'écran** (presque entièrement hors de l'écran). La console en affiche une copie vidéo réduite (comme un logiciel de capture) ; il faut l'autorisation **Enregistrement de l'écran**.
+L'interface de PokeMMO ne sait pas rétrécir : dans une petite fenêtre, elle est coupée. La vraie fenêtre de PokeMMO garde donc une taille confortable et attend **rangée dans un coin de l'écran** (presque entièrement hors de l'écran, il en reste un point visible pour que macOS continue de l'afficher). La console en montre une copie vidéo réduite.
 
-ConsoleFrame n'envoie jamais de clic ni de touche au jeu : en mini console, la souris ne peut pas agir dans la copie, d'où le grand écran pour les actions à la souris. Quand tu quittes ConsoleFrame ou masques la console, la fenêtre du jeu revient au milieu de l'écran.
-
-### Grand écran
-
-La console se cale autour de la vraie fenêtre de PokeMMO : seuls la barre de titre et les bords de la fenêtre sont cachés sous la coque. Si PokeMMO bouge ou change de taille, la console le suit. Tirer un coin de la console redimensionne la fenêtre du jeu. La console se masque si PokeMMO est réduit, en plein écran, fermé ou sur un autre bureau.
+ConsoleFrame n'envoie jamais de clic ni de touche au jeu : un clic dans la copie ne peut pas atteindre PokeMMO, d'où la vraie fenêtre qu'on fait apparaître le temps des actions à la souris. Quand tu quittes ConsoleFrame ou masques la console, la fenêtre du jeu revient au milieu de l'écran.
 
 ### Position : posée ou flottante
 
 | Position | Comportement |
 |---|---|
 | **Posée sur le bureau** (par défaut) | La console se comporte comme une fenêtre normale : quand tu cliques dans une autre app, elle passe derrière. |
-| **Flottante au-dessus des apps** | La console reste toujours devant, comme l'Aide-mémoire. En grand écran, quand une autre app est au premier plan, l'écran continue d'afficher le jeu (copie vidéo). |
+| **Flottante au-dessus des apps** | La console reste toujours devant, comme l'Aide-mémoire. Le jeu continue de s'y afficher pendant que tu travailles ailleurs. |
 
-### Taille du jeu
+### Résolution du jeu
 
-Ce menu règle la taille de la **vraie fenêtre** de PokeMMO (en grand écran, et pour la copie de la mini console). Par défaut, **« Ajuster à l'écran du Mac »** : la fenêtre du jeu prend la plus grande taille pour laquelle **toute la console (coque ou skin) tient à l'écran**, aux proportions de l'écran de la coque. Plus un skin a de boutons sur les côtés, plus l'écran du jeu est petit : un skin iPad laisse en général plus de place au jeu qu'un skin iPhone.
-
-Autres choix : **« Suivre la taille de PokeMMO »** (ConsoleFrame ne touche pas à la taille du jeu, mais la coque peut alors sortir de l'écran) ou une largeur fixe (960 à 1440 pt).
+Ce menu règle la taille de la **vraie fenêtre** de PokeMMO, celle qui est copiée dans la console. Plus elle est petite, plus l'interface du jeu paraît grande dans la console. Par défaut **960 pt** (interface lisible) ; autres choix : 1080 à 1440 pt, **« La plus grande possible »** (plus de place, interface plus petite) ou **« Garder la taille actuelle de PokeMMO »** (ConsoleFrame ne touche pas à la taille du jeu).
 
 ### Menu
 
 | Élément | Rôle |
 |---|---|
-| Afficher la console (**⌃⌥⌘C**, partout) | Afficher ou masquer la coque |
-| Mini console / Grand écran | Choisir l'affichage (aussi par double-clic sur la console) |
-| Mini console : taille par défaut | Revenir à environ 1/8 de l'écran |
+| Afficher la console (**⌃⌥⌘C**, partout) | Afficher ou masquer la console |
+| Montrer la vraie fenêtre (**⌃⌥⌘P**, partout) | Faire apparaître / ranger la vraie fenêtre du jeu pour la souris (aussi par double-clic sur la console) |
+| Taille par défaut (1/8 de l'écran) | Revenir à la taille de départ |
 | Position | Posée sur le bureau, ou flottante au-dessus des apps |
-| Taille du jeu | Ajuster à l'écran du Mac (par défaut), suivre PokeMMO, ou une largeur fixe |
+| Résolution du jeu | Taille de la vraie fenêtre de PokeMMO (960 pt par défaut) |
 | Coque | Skins importés (en premier), import, suppression ; coques intégrées de secours |
 | Trouver des skins | Liens vers les galeries de skins de la communauté |
-| Replacer la console | Mini console : retour en bas à droite ; grand écran : recentrer |
-| Préférences… | Affichage, position, barre de titre, recouvrement, passage des clics, app cible |
+| Replacer la console | Retour en bas à droite de l'écran |
+| Préférences… | Position, barre de titre, recouvrement, app cible |
 | Diagnostic | Copier un rapport dans le presse-papiers |
 | Ouvrir au démarrage | Lancer ConsoleFrame à l'ouverture de session |
 
 ### Réglages fins
 
-- **Une bande de barre de titre est visible** en haut de l'écran : dans les Préférences, décoche la mesure automatique et augmente la hauteur.
+- **Une bande de barre de titre est visible** en haut de l'écran de la console : dans les Préférences, décoche la mesure automatique et augmente la hauteur.
 - **On voit un coin arrondi ou un bord** : augmente un peu « Recouvrement » (3 pt par défaut ; plus haut, l'interface du jeu est rognée).
-- **Un clic dans l'écran n'arrive pas au jeu** : active « Passage des clics par suivi de la souris ». ConsoleFrame l'active d'ailleurs toute seule si elle détecte le problème.
 - **Pour tester sans PokeMMO** : mets « TextEdit » comme app cible dans les Préférences.
 
 ## Skins de la communauté
@@ -113,7 +104,7 @@ La version paysage est choisie automatiquement (iPad si elle existe, sinon iPhon
 
 ## Diagnostic
 
-Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détectées (PID, nom, bundle, numéro, position, taille), l'état des autorisations, le mode, la taille suivie, l'état de la copie vidéo, les réglages et le journal récent. Colle-le tel quel quand tu signales un problème.
+Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détectées (PID, nom, bundle, numéro, position, taille), l'état des autorisations, la taille et la position de la console et du jeu, l'état de la copie vidéo, les réglages et le journal récent. Colle-le tel quel quand tu signales un problème.
 
 ## Développement
 

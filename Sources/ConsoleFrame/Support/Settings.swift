@@ -39,11 +39,12 @@ enum ShellChoice: Equatable {
     }
 }
 
-/// Taille de l'écran du jeu.
+/// Résolution de la vraie fenêtre du jeu (largeur de sa partie utile). Plus elle est petite, plus l'interface
+/// de PokeMMO paraît grande dans la mini console ; trop petite (720 pt), PokeMMO coupe son interface.
 enum GameSize: String, CaseIterable {
-    /// La console s'adapte à la taille de la fenêtre PokeMMO (rien n'est redimensionné).
+    /// La fenêtre de PokeMMO garde sa taille (rien n'est redimensionné).
     case follow
-    /// La plus grande taille pour laquelle toute la console tient sur l'écran du Mac.
+    /// La plus grande fenêtre qui tient sur l'écran du Mac.
     case fit
     case w960 = "960"
     case w1080 = "1080"
@@ -63,9 +64,10 @@ enum GameSize: String, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .follow: return "Suivre la taille de PokeMMO"
-        case .fit: return "Ajuster à l'écran du Mac"
-        default: return "Largeur \(Int(width ?? 0)) pt"
+        case .follow: return "Garder la taille actuelle de PokeMMO"
+        case .fit: return "La plus grande possible (interface plus petite)"
+        case .w960: return "960 pt (conseillé : interface plus lisible)"
+        default: return "\(Int(width ?? 0)) pt"
         }
     }
 }
@@ -85,25 +87,9 @@ enum WindowMode: String, CaseIterable {
     }
 }
 
-/// Affichage de la console.
-enum ConsoleMode: String, CaseIterable {
-    /// Petite console posée sur le bureau : copie vidéo réduite du jeu, la vraie fenêtre est rangée dans un coin.
-    case mini
-    /// Grand écran : la vraie fenêtre du jeu est dans la console (souris utilisable).
-    case large
-
-    var displayName: String {
-        switch self {
-        case .mini: return "Mini console (copie réduite du jeu, jeu au clavier)"
-        case .large: return "Grand écran (vraie fenêtre du jeu, souris utilisable)"
-        }
-    }
-}
-
 /// Réglages persistants (UserDefaults). Les clés sont partagées avec les Préférences SwiftUI (@AppStorage).
 enum SettingsKey {
     static let gameSize = "gameSize"
-    static let consoleMode = "consoleMode"
     static let miniWidth = "miniConsoleWidth"
     static let miniCenterX = "miniConsoleCenterX"
     static let miniCenterY = "miniConsoleCenterY"
@@ -112,11 +98,8 @@ enum SettingsKey {
     static let titleBarAuto = "titleBarAuto"
     static let titleBarHeight = "titleBarHeight"
     static let overlap = "edgeOverlap"
-    static let clickThroughFallback = "clickThroughFallback"
     static let shellVisible = "shellVisible"
     static let targetAppName = "targetAppName"
-    static let holeCenterX = "holeCenterX"
-    static let holeCenterY = "holeCenterY"
 }
 
 enum SettingsDefault {
@@ -132,20 +115,19 @@ final class AppSettings {
 
     private init() {
         defaults.register(defaults: [
-            SettingsKey.gameSize: GameSize.fit.rawValue,
+            SettingsKey.gameSize: GameSize.w960.rawValue,
             SettingsKey.windowMode: WindowMode.desktop.rawValue,
-            SettingsKey.consoleMode: ConsoleMode.mini.rawValue,
             SettingsKey.miniWidth: 0.0,
             SettingsKey.shellChoice: ShellChoice.builtin(.violet).storage,
             SettingsKey.titleBarAuto: true,
             SettingsKey.titleBarHeight: SettingsDefault.titleBarHeight,
             SettingsKey.overlap: SettingsDefault.overlap,
-            SettingsKey.clickThroughFallback: false,
             SettingsKey.shellVisible: true,
             SettingsKey.targetAppName: SettingsDefault.targetAppName,
         ])
         // Anciennes clés de la première bêta.
-        for key in ["scale", "overlap", "alwaysOnTopFallback"] {
+        for key in ["scale", "overlap", "alwaysOnTopFallback", "consoleMode", "clickThroughFallback",
+                    "holeCenterX", "holeCenterY"] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -153,11 +135,6 @@ final class AppSettings {
     var gameSize: GameSize {
         get { GameSize(rawValue: defaults.string(forKey: SettingsKey.gameSize) ?? "") ?? .follow }
         set { defaults.set(newValue.rawValue, forKey: SettingsKey.gameSize) }
-    }
-
-    var consoleMode: ConsoleMode {
-        get { ConsoleMode(rawValue: defaults.string(forKey: SettingsKey.consoleMode) ?? "") ?? .mini }
-        set { defaults.set(newValue.rawValue, forKey: SettingsKey.consoleMode) }
     }
 
     /// Largeur de la mini console (ombre comprise), 0 = taille automatique (environ 1/8 de l'écran).
@@ -211,11 +188,6 @@ final class AppSettings {
         set { defaults.set(Double(newValue), forKey: SettingsKey.overlap) }
     }
 
-    var clickThroughFallback: Bool {
-        get { defaults.bool(forKey: SettingsKey.clickThroughFallback) }
-        set { defaults.set(newValue, forKey: SettingsKey.clickThroughFallback) }
-    }
-
     var shellVisible: Bool {
         get { defaults.bool(forKey: SettingsKey.shellVisible) }
         set { defaults.set(newValue, forKey: SettingsKey.shellVisible) }
@@ -230,28 +202,9 @@ final class AppSettings {
         set { defaults.set(newValue, forKey: SettingsKey.targetAppName) }
     }
 
-    /// Centre de l'écran du jeu, en coordonnées écran AppKit. nil tant que rien n'est mémorisé.
-    var holeCenter: CGPoint? {
-        get {
-            guard defaults.object(forKey: SettingsKey.holeCenterX) != nil,
-                  defaults.object(forKey: SettingsKey.holeCenterY) != nil else { return nil }
-            return CGPoint(x: defaults.double(forKey: SettingsKey.holeCenterX),
-                           y: defaults.double(forKey: SettingsKey.holeCenterY))
-        }
-        set {
-            if let point = newValue {
-                defaults.set(Double(point.x), forKey: SettingsKey.holeCenterX)
-                defaults.set(Double(point.y), forKey: SettingsKey.holeCenterY)
-            } else {
-                defaults.removeObject(forKey: SettingsKey.holeCenterX)
-                defaults.removeObject(forKey: SettingsKey.holeCenterY)
-            }
-        }
-    }
-
     func resetAdjustments() {
         for key in [SettingsKey.titleBarAuto, SettingsKey.titleBarHeight, SettingsKey.overlap,
-                    SettingsKey.clickThroughFallback, SettingsKey.targetAppName] {
+                    SettingsKey.targetAppName] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -259,26 +212,22 @@ final class AppSettings {
     /// Instantané des réglages qui influencent la géométrie ou le comportement.
     struct Snapshot: Equatable {
         var gameSize: GameSize
-        var consoleMode: ConsoleMode
         var windowMode: WindowMode
         var shellChoice: ShellChoice
         var titleBarAuto: Bool
         var titleBarManual: CGFloat
         var overlap: CGFloat
-        var clickThroughFallback: Bool
         var shellVisible: Bool
         var targetAppName: String
     }
 
     var snapshot: Snapshot {
         Snapshot(gameSize: gameSize,
-                 consoleMode: consoleMode,
                  windowMode: windowMode,
                  shellChoice: shellChoice,
                  titleBarAuto: titleBarAuto,
                  titleBarManual: titleBarManual,
                  overlap: overlap,
-                 clickThroughFallback: clickThroughFallback,
                  shellVisible: shellVisible,
                  targetAppName: targetAppName)
     }
