@@ -1,6 +1,7 @@
 #!/bin/bash
 # Compile ConsoleFrame en release, assemble dist/ConsoleFrame.app et la signe (ad hoc par défaut).
 # Option : CODESIGN_IDENTITY="Nom du certificat" ./build.sh  (garde l'autorisation d'accessibilité entre deux builds)
+# Option : UNIVERSAL=1 ./build.sh  (app universelle Apple Silicon + Intel, pour la version à télécharger)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,9 +12,12 @@ BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
 
-echo "==> Compilation (release)"
-swift build -c release --product "$APP_NAME"
-BIN_DIR="$(swift build -c release --show-bin-path)"
+ARCH_FLAGS=()
+if [ "${UNIVERSAL:-0}" = "1" ]; then ARCH_FLAGS=(--arch arm64 --arch x86_64); fi
+
+echo "==> Compilation (release${ARCH_FLAGS:+, universelle})"
+swift build -c release --product "$APP_NAME" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
+BIN_DIR="$(swift build -c release --show-bin-path ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"})"
 
 APP="dist/${APP_NAME}.app"
 echo "==> Assemblage de ${APP}"
@@ -140,6 +144,7 @@ fi
 
 echo "==> Terminé : $(pwd)/${APP}"
 echo "    Version ${VERSION} (build ${BUILD_NUMBER}, commit ${GIT_COMMIT})"
+echo "    Processeurs : $(lipo -archs "$APP/Contents/MacOS/$APP_NAME" 2>/dev/null || echo '?')"
 echo "    Icône : ${ICON_NOTE}"
 [ -n "${INSTALLED_NOTE:-}" ] && echo "    Copie dans Applications : ${INSTALLED_NOTE}"
 if [ "${RESET_NOTE:-0}" = "1" ]; then

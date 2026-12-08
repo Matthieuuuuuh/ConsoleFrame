@@ -6,6 +6,12 @@ ConsoleFrame ne fait que **déplacer** et **redimensionner** la fenêtre du jeu,
 
 ## Installation
 
+### Le plus simple : la version toute prête
+
+Télécharge **ConsoleFrame.dmg** sur la [page des versions](https://github.com/Matthieuuuuuh/ConsoleFrame/releases/latest), ouvre-le et glisse ConsoleFrame dans **Applications**. Pas besoin de Terminal ni d'outils Apple. La première ouverture se débloque dans **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (voir plus bas).
+
+### Ou compiler soi-même
+
 Il faut Xcode (ou les outils de ligne de commande) sur le Mac.
 
 ```bash
@@ -18,7 +24,6 @@ open dist/ConsoleFrame.app
 
 Pour une mise à jour : `git pull`, puis `./build.sh`. Si une copie de ConsoleFrame est installée dans `/Applications`, `./build.sh` la remplace par la nouvelle version.
 
-Autre possibilité : télécharger `ConsoleFrame.zip` dans l'onglet **Actions** du dépôt (dernier build réussi, section *Artifacts*).
 
 Conseil : copie `dist/ConsoleFrame.app` dans `/Applications`. C'est nécessaire pour l'option « Ouvrir au démarrage ».
 
@@ -26,8 +31,8 @@ Conseil : copie `dist/ConsoleFrame.app` dans `/Applications`. C'est nécessaire 
 
 L'app est signée « ad hoc », sans certificat Apple. Si macOS refuse de l'ouvrir :
 
-- fais **clic droit → Ouvrir** sur `ConsoleFrame.app`, puis confirme ;
-- sinon, va dans **Réglages Système → Confidentialité et sécurité** et clique sur **Ouvrir quand même**.
+- va dans **Réglages Système → Confidentialité et sécurité**, tout en bas, et clique sur **Ouvrir quand même** ;
+- sur macOS 14, tu peux aussi faire **clic droit → Ouvrir** sur `ConsoleFrame.app`, puis confirmer.
 
 ## Autorisation d'accessibilité
 
@@ -125,6 +130,7 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 - Swift Package (`Package.swift`), sans projet Xcode. Compiler : `swift build`. Tests : `swift test`.
 - `./build.sh` : compile en release, assemble `dist/ConsoleFrame.app` (LSUIElement), puis la signe.
 - Un workflow GitHub Actions compile chaque push sur macOS et publie `ConsoleFrame.zip`.
+- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis pousser un tag (`git tag v0.8.0 && git push origin v0.8.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et publie `ConsoleFrame.dmg` sur la page des versions.
 
 ## Icône
 

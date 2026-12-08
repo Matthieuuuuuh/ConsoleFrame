@@ -2,6 +2,7 @@ name: Build
 
 on:
   push:
+    branches: ['**']      # les tags de version passent par release.yml
   workflow_dispatch:
 
 # La clé fournie au workflow ne peut que lire le dépôt.

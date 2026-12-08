@@ -1,0 +1,54 @@
+name: Release
+
+# Publie la version toute prête (ConsoleFrame.dmg) quand un tag de version est poussé, par exemple v0.8.0.
+on:
+  push:
+    tags: ['v*']
+
+# Créer la page de téléchargement demande l'écriture sur le dépôt (releases).
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Runner Intel : toujours disponible. L'app est compilée pour Apple Silicon et Intel (universelle).
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version du tag = version de build.sh
+        run: grep -q "^VERSION=\"${GITHUB_REF_NAME#v}\"" build.sh
+
+      - name: Build universel (build.sh)
+        run: UNIVERSAL=1 ./build.sh
+
+      - name: Vérifications
+        run: |
+          archs="$(lipo -archs dist/ConsoleFrame.app/Contents/MacOS/ConsoleFrame)"
+          echo "Processeurs : $archs"
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+          test -s dist/ConsoleFrame.app/Contents/Resources/AppIcon.icns
+          codesign --verify --verbose=2 dist/ConsoleFrame.app
+
+      - name: Image disque (.dmg) et zip
+        run: |
+          mkdir -p dmg
+          ditto dist/ConsoleFrame.app dmg/ConsoleFrame.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname ConsoleFrame -srcfolder dmg -ov -format UDZO dist/ConsoleFrame.dmg
+          (cd dist && ditto -c -k --keepParent ConsoleFrame.app ConsoleFrame.zip)
+          ls -l dist
+
+      - name: Page de téléchargement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/ConsoleFrame.dmg dist/ConsoleFrame.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/ConsoleFrame.dmg dist/ConsoleFrame.zip \
+              --title "ConsoleFrame ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+          fi
