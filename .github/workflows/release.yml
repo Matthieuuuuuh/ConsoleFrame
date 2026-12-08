@@ -47,7 +47,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Version créée à la main sur le site (bouton « Publish release ») : on y ajoute l'app et le mode d'emploi.
             gh release upload "$GITHUB_REF_NAME" dist/ConsoleFrame.dmg dist/ConsoleFrame.zip --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "ConsoleFrame ${GITHUB_REF_NAME#v}" \
+              --notes-file .github/release-notes.md
           else
             gh release create "$GITHUB_REF_NAME" dist/ConsoleFrame.dmg dist/ConsoleFrame.zip \
               --title "ConsoleFrame ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md

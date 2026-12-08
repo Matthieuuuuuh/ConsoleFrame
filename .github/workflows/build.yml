@@ -36,8 +36,12 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # Le job Intel compile l'app universelle (Apple Silicon + Intel), comme la version à télécharger.
       - name: Build (build.sh)
-        run: ./build.sh
+        run: UNIVERSAL=${{ matrix.os == 'macos-15-intel' && '1' || '0' }} ./build.sh
+
+      - name: Processeurs
+        run: lipo -archs dist/ConsoleFrame.app/Contents/MacOS/ConsoleFrame
 
       - name: Icône
         run: test -s dist/ConsoleFrame.app/Contents/Resources/AppIcon.icns && ls -l dist/ConsoleFrame.app/Contents/Resources
@@ -45,14 +49,21 @@ jobs:
       - name: Tests
         run: swift test
 
-      - name: Zip
+      - name: Zip et image disque
         run: |
           cd dist
           ditto -c -k --keepParent ConsoleFrame.app ConsoleFrame.zip
+          mkdir -p dmg
+          ditto ConsoleFrame.app dmg/ConsoleFrame.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname ConsoleFrame -srcfolder dmg -ov -format UDZO ConsoleFrame.dmg
+          ls -l
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ConsoleFrame-${{ matrix.os }}
-          path: dist/ConsoleFrame.zip
+          path: |
+            dist/ConsoleFrame.zip
+            dist/ConsoleFrame.dmg
           retention-days: 30

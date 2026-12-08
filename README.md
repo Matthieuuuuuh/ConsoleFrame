@@ -130,7 +130,7 @@ Menu **Diagnostic** : le rapport copié contient les apps et fenêtres détecté
 - Swift Package (`Package.swift`), sans projet Xcode. Compiler : `swift build`. Tests : `swift test`.
 - `./build.sh` : compile en release, assemble `dist/ConsoleFrame.app` (LSUIElement), puis la signe.
 - Un workflow GitHub Actions compile chaque push sur macOS et publie `ConsoleFrame.zip`.
-- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis pousser un tag (`git tag v0.8.0 && git push origin v0.8.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et publie `ConsoleFrame.dmg` sur la page des versions.
+- Version à télécharger : mettre `VERSION` à jour dans `build.sh`, puis créer le tag `vX.Y.Z` (sur le site : **Releases → Draft a new release**, nouveau tag sur la branche `dev`, **Publish release** ; ou `git tag v0.8.0 && git push origin v0.8.0`). Le workflow `release.yml` compile l'app universelle (`UNIVERSAL=1 ./build.sh`) et ajoute `ConsoleFrame.dmg` et le mode d'emploi à la version.
 
 ## Icône
 
