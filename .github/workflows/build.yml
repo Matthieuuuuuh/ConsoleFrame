@@ -1,0 +1,69 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']      # les tags de version passent par release.yml
+  workflow_dispatch:
+
+# La clé fournie au workflow ne peut que lire le dépôt.
+permissions:
+  contents: read
+
+# Un nouveau push sur la même branche annule le build précédent (économise les minutes).
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # macos-latest (Apple Silicon) est la cible principale. macos-15-intel sert de secours :
+    # les runners arm64 de GitHub sont parfois saturés et le job n'est alors jamais lancé.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Versions
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          swift --version
+
+      # Le job Intel compile l'app universelle (Apple Silicon + Intel), comme la version à télécharger.
+      - name: Build (build.sh)
+        run: UNIVERSAL=${{ matrix.os == 'macos-15-intel' && '1' || '0' }} ./build.sh
+
+      - name: Processeurs
+        run: lipo -archs dist/PokePad.app/Contents/MacOS/PokePad
+
+      - name: Icône
+        run: test -s dist/PokePad.app/Contents/Resources/AppIcon.icns && ls -l dist/PokePad.app/Contents/Resources
+
+      - name: Tests
+        run: swift test
+
+      - name: Zip et image disque
+        run: |
+          cd dist
+          ditto -c -k --keepParent PokePad.app PokePad.zip
+          mkdir -p dmg
+          ditto PokePad.app dmg/PokePad.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname PokePad -srcfolder dmg -ov -format UDZO PokePad.dmg
+          ls -l
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PokePad-${{ matrix.os }}
+          path: |
+            dist/PokePad.zip
+            dist/PokePad.dmg
+          retention-days: 30

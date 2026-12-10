@@ -1,0 +1,11 @@
+name: Proposer une idée
+description: Une fonction ou une amélioration pour PokePad.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: L'idée
+      description: Ce que tu aimerais pouvoir faire, et pourquoi.
+    validations:
+      required: true
