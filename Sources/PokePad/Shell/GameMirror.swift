@@ -1,6 +1,6 @@
 import AppKit
 import CoreMedia
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 
 /// Copie vidéo de la fenêtre du jeu, pour le mode flottant : quand une autre app est au premier plan,
 /// l'écran de la console continue d'afficher le jeu. Affichage uniquement (comme OBS) :
@@ -14,7 +14,7 @@ final class GameMirror: NSObject {
     nonisolated(unsafe) private let imageLayer = CALayer()
     /// Première image d'une capture déjà signalée au fil principal (protégé par `frameLock`).
     nonisolated(unsafe) private var firstFrameReported = false
-    nonisolated(unsafe) private let frameLock = NSLock()
+    private let frameLock = NSLock()
     private let queue = DispatchQueue(label: "local.pokepad.mirror", qos: .userInteractive)
 
     private var stream: SCStream?

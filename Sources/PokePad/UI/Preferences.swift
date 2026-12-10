@@ -13,6 +13,21 @@ struct PreferencesView: View {
     @AppStorage(SettingsKey.targetAppName) private var targetAppName = SettingsDefault.targetAppName
     @AppStorage(SettingsKey.gameSize) private var gameSize = GameSize.w960.rawValue
 
+    /// Nom d'app en cours de saisie : appliqué seulement à la validation (Entrée ou bouton).
+    /// Appliquer chaque lettre relançait la recherche du jeu avec un nom partiel (« T », « Te »…),
+    /// qui pouvait désigner une autre app ouverte et déplacer sa fenêtre dans un coin de l'écran.
+    @State private var targetDraft = ""
+
+    private var trimmedDraft: String { targetDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func applyTarget() {
+        guard !trimmedDraft.isEmpty else {
+            targetDraft = targetAppName
+            return
+        }
+        targetAppName = trimmedDraft
+    }
+
     var body: some View {
         Form {
             Section("Utilisation") {
@@ -65,8 +80,13 @@ struct PreferencesView: View {
             }
 
             Section("Avancé") {
-                TextField("Application cible", text: $targetAppName)
-                Text("Nom de l'app (ou du titre de fenêtre) à placer dans la console. « PokeMMO » par défaut ; mets « TextEdit » pour tester sans le jeu.")
+                HStack {
+                    TextField("Application cible", text: $targetDraft)
+                        .onSubmit(applyTarget)
+                    Button("Appliquer", action: applyTarget)
+                        .disabled(trimmedDraft.isEmpty || trimmedDraft == targetAppName)
+                }
+                Text("Nom de l'app (ou du titre de fenêtre) à placer dans la console, appliqué avec Entrée ou « Appliquer ». « PokeMMO » par défaut ; mets « TextEdit » pour tester sans le jeu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -78,12 +98,15 @@ struct PreferencesView: View {
                     titleBarHeight = SettingsDefault.titleBarHeight
                     overlap = SettingsDefault.overlap
                     targetAppName = SettingsDefault.targetAppName
+                    targetDraft = SettingsDefault.targetAppName
                 }
             }
         }
         .formStyle(.grouped)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear { targetDraft = targetAppName }
+        .onChange(of: targetAppName) { _, newValue in targetDraft = newValue }
     }
 }
 

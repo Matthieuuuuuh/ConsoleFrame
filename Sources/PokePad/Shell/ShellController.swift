@@ -1,4 +1,5 @@
 import AppKit
+@preconcurrency import ApplicationServices
 
 /// Cœur de l'app : la console.
 /// La console affiche une copie vidéo réduite du jeu. La vraie fenêtre de PokeMMO garde une taille où son
