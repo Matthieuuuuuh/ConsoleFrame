@@ -1,0 +1,22 @@
+name: Signaler un problème
+description: Quelque chose ne marche pas comme prévu.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Merci ! Le rapport de diagnostic permet souvent de trouver la cause tout de suite.
+  - type: textarea
+    id: description
+    attributes:
+      label: Ce qui se passe
+      description: Ce que tu as fait, ce que tu attendais, et ce qui s'est passé à la place.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Rapport de diagnostic
+      description: Clic droit sur l'icône de PokePad dans la barre des menus → « Diagnostic (copier dans le presse-papiers) », puis colle-le ici.
+      render: text
+    validations:
+      required: true
