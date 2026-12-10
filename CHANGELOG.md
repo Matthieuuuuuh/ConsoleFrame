@@ -2,17 +2,16 @@
 
 Les versions suivent `VERSION` dans [`build.sh`](build.sh).
 
-## Non publié
+## 0.11.0 — 10 décembre 2026
 
-- Préférences : l'application cible s'applique avec Entrée ou le bouton « Appliquer ». Avant, chaque lettre tapée relançait la recherche du jeu, et un nom partiel pouvait désigner une autre app ouverte et déplacer sa fenêtre.
-- Compilation sans aucun avertissement avec Swift 6 ; le framework Carbon, inutilisé, n'est plus lié.
-- Documentation réorganisée : README court, [guide complet](docs/GUIDE.md), [développement](docs/DEVELOPPEMENT.md), modèles de tickets.
-
-## 0.11.0 — 8 décembre 2026
+Première version publiée en téléchargement (`PokePad.dmg`).
 
 - L'app s'appelle **PokePad** partout, sans accent : package, dossiers, identifiant `local.pokepad.PokePad`, `.dmg`.
 - Les réglages de ConsoleFrame sont repris une fois au premier lancement ; les skins passent dans `Application Support/PokePad/Skins`.
 - `build.sh` remplace une ancienne copie `ConsoleFrame.app` ou `PokéPad.app` des Applications et retire leurs anciennes autorisations.
+- Préférences : l'application cible s'applique avec Entrée ou le bouton « Appliquer ». Avant, chaque lettre tapée relançait la recherche du jeu, et un nom partiel pouvait désigner une autre app ouverte et déplacer sa fenêtre.
+- Compilation sans aucun avertissement avec Swift 6 ; le framework Carbon, inutilisé, n'est plus lié.
+- Documentation réorganisée : README court, [guide complet](docs/GUIDE.md), [développement](docs/DEVELOPPEMENT.md), modèles de tickets.
 
 ## 0.10.0 — 8 décembre 2026
 
